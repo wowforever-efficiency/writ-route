@@ -141,11 +141,14 @@ async function load(force){
  try{
   if(!S.data||!PRICE_API){const r=await fetch('supplies.json'+(force?'?t='+Date.now():''),{cache:force?'no-store':'default'});if(!r.ok)throw Error(r.status);S.data=await r.json()}
   if(PRICE_API){try{await livePrices();S.live=Date.now();note='Kraplo에서 방금 조회'}catch(e){note='실시간 조회 실패 · 저장된 시세 표시';console.error(e)}}
-  else note='5분마다 자동 갱신';
+  else note='';
   const t=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(S.data.collectedAt));
   const age=Math.round((Date.now()-new Date(S.data.collectedAt))/60000);
   $('supplySnapshot').textContent=`경매장 자료 ${t} KST · Kraplo`;
-  $('supplyRefreshNote').textContent=`경매장 자료 ${t} KST${age>=0?` (${age<60?age+'분':Math.floor(age/60)+'시간'} 전)`:''} · ${note}`;
+  const fmt=d=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(d);
+  let next=new Date(new Date(S.data.collectedAt).getTime()+3600000);while(next<Date.now()-5*60000)next=new Date(next.getTime()+3600000);
+  $('supplyRefreshNote').textContent=`경매장 자료 ${t} KST${age>=0?` (${age<60?age+'분':Math.floor(age/60)+'시간'} 전)`:''} · 다음 자료 ${fmt(next)}쯤`;
+  $('supplyRefreshNote').title='블리자드가 경매장 자료를 약 1시간마다 공개하며, 사이트는 5분마다 새 자료가 나왔는지 확인합니다.';
   render();
  }catch(e){$('supplyRefreshNote').textContent='시세를 불러오지 못했습니다. 다시 눌러주세요.';console.error(e)}
  btn.disabled=false;
