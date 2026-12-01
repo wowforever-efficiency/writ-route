@@ -116,7 +116,7 @@ async function load(force){
  try{
   if(!S.data||!PRICE_API){const r=await fetch('supplies.json'+(force?'?t='+Date.now():''),{cache:force?'no-store':'default'});if(!r.ok)throw Error(r.status);S.data=await r.json()}
   if(PRICE_API){try{await livePrices();S.live=Date.now();note='Kraplo에서 방금 조회'}catch(e){note='실시간 조회 실패 · 저장된 시세 표시';console.error(e)}}
-  else note='매시 자동 갱신';
+  else note='10분마다 자동 갱신';
   const t=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(S.data.collectedAt));
   const age=Math.round((Date.now()-new Date(S.data.collectedAt))/60000);
   $('supplySnapshot').textContent=`경매장 자료 ${t} KST · Kraplo`;

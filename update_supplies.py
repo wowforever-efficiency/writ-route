@@ -22,9 +22,9 @@ def fetch(url):
 def latest(text):
     points = json.loads(text).get('points') or []
     if not points:
-        return None, None, 0
+        return None, None, 0, 0
     p = points[-1]
-    return p.get('min'), p.get('market'), p.get('quantity') or 0
+    return p.get('min'), p.get('market'), p.get('quantity') or 0, p.get('t') or 0
 
 
 def update(item_id):
@@ -38,12 +38,14 @@ def main():
     data = json.loads(DATA.read_text(encoding='utf-8'))
     ids = [int(i) for i in data['items']] + [c['id'] for c in data['crates']]
     failed = []
+    newest = 0
     with ThreadPoolExecutor(max_workers=4) as pool:
         for n, (item_id, result, error) in enumerate(pool.map(update, ids), 1):
             if error or result is None:
                 failed.append(item_id)
                 continue
-            low, market, stock = result
+            low, market, stock, stamp = result
+            newest = max(newest, stamp)
             if str(item_id) in data['items']:
                 item = data['items'][str(item_id)]
                 item.update(min=low, market=market, stock=stock)
@@ -52,7 +54,8 @@ def main():
                     crate.update(cratePrice=low, crateStock=stock)
             if n % 20 == 0:
                 print(f'{n}/{len(ids)}', flush=True)
-    data['collectedAt'] = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    stamp = datetime.fromtimestamp(newest, timezone.utc) if newest else datetime.now(timezone.utc)
+    data['collectedAt'] = stamp.strftime('%Y-%m-%dT%H:%M:%SZ')
     DATA.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print(f'완료: {len(ids) - len(failed)}개 갱신, 실패 {len(failed)}개', *(failed and [failed] or []))
     return 1 if len(failed) > len(ids) // 2 else 0
