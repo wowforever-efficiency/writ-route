@@ -16,8 +16,8 @@ function opts(){
   tiers:new Set(qa('[data-tier]:checked').map(i=>i.dataset.tier))
  };
 }
-function saveOpts(){try{const o=opts();localStorage.setItem(SKEY,JSON.stringify({...o,profs:[...o.profs],tiers:[...o.tiers],goal:$('goalFavor').value,rc:{f:$('receiptFavor').value,s:$('rcStage').value,w:$('rcWithin').value,t:$('rcTarget').value,l:$('rcLabel').checked}}))}catch{}}
-function loadOpts(){try{const o=JSON.parse(localStorage.getItem(SKEY));if(!o)return;const m=q(`input[name=priceMode][value="${o.mode}"]`);if(m)m.checked=true;$('buyCrate').checked=o.buyCrate!==false;$('greenCrate').checked=!!o.green;qa('[data-prof]').forEach(i=>i.checked=(o.profs||[]).includes(i.dataset.prof));if(o.tiers)qa('[data-tier]').forEach(i=>i.checked=o.tiers.includes(i.dataset.tier));if(o.goal)$('goalFavor').value=o.goal;if(o.rc){$('receiptFavor').value=o.rc.f||10;$('rcStage').value=o.rc.s||0;$('rcWithin').value=o.rc.w||0;$('rcTarget').value=o.rc.t||42000;$('rcLabel').checked=!!o.rc.l}}catch{}}
+function saveOpts(){try{const o=opts();localStorage.setItem(SKEY,JSON.stringify({...o,profs:[...o.profs],tiers:[...o.tiers],goal:$('goalFavor').value,rc:{f:$('receiptFavor').value,s:$('rcStage').value,w:$('rcWithin').value,t:$('rcTarget').value,l:$('rcLabel').checked,g:$('rcLegacy').value}}))}catch{}}
+function loadOpts(){try{const o=JSON.parse(localStorage.getItem(SKEY));if(!o)return;const m=q(`input[name=priceMode][value="${o.mode}"]`);if(m)m.checked=true;$('buyCrate').checked=o.buyCrate!==false;$('greenCrate').checked=!!o.green;qa('[data-prof]').forEach(i=>i.checked=(o.profs||[]).includes(i.dataset.prof));if(o.tiers)qa('[data-tier]').forEach(i=>i.checked=o.tiers.includes(i.dataset.tier));if(o.goal)$('goalFavor').value=o.goal;if(o.rc){$('receiptFavor').value=o.rc.f||10;$('rcStage').value=o.rc.s||0;$('rcWithin').value=o.rc.w||0;$('rcTarget').value=o.rc.t||42000;$('rcLabel').checked=!!o.rc.l;$('rcLegacy').value=o.rc.g||0}}catch{}}
 
 function favorOf(c,o){const b=BASE_FAVOR[c.tier]||[c.favor||0,c.favor||0];const v=c.crafted?b[1]:b[0];return(o.green?2:1)*v}
 
@@ -98,21 +98,22 @@ function writBestPerRep(){
 }
 function renderReceipt(list,o){
  const price=Math.max(1,+$('receiptFavor').value||10),cur=REP_STAGES[+$('rcStage').value][1]+Math.max(0,+$('rcWithin').value||0),target=+$('rcTarget').value,label=$('rcLabel').checked?2000:0;
- const need=Math.max(0,target-cur-label),n=Math.ceil(need/50);
+ const legacy=Math.min(5,Math.max(0,+$('rcLegacy').value||0)),per=Math.round(50*(1+legacy*0.02));
+ const need=Math.max(0,target-cur-label),n=Math.ceil(need/per);
  const usable=list.filter(c=>isFinite(c.perFavor));
  const all=S.data.crates.filter(c=>c.cratePrice!=null&&c.crateStock>0).sort((a,b)=>a.cratePrice-b.cratePrice);
  if(!usable.length||!all.length){$('receiptResult').innerHTML='<p class="mini">계산할 수 있는 보급품이 없습니다.</p>';return}
  const one=favorPlan(usable,o,price);
- const per1=(all[0].cratePrice+one.cost)/50;
+ const per1=(all[0].cratePrice+one.cost)/per;
  let crates=0,leftN=n;const used=[];for(const c of all){if(leftN<=0)break;const k=Math.min(leftN,c.crateStock);used.push({c,k});crates+=k*c.cratePrice;leftN-=k}
  const fav=favorPlan(usable,o,n*price);
  const total=crates+fav.cost,w=writBestPerRep();
  const stageNote=cur<3000?`<p class="mini warn">영수증은 약간 우호적(3,000)부터 살 수 있습니다. 지금 평판에서는 먼저 ${(3000-cur-label>0?(3000-cur-label).toLocaleString():0)} 평판을 화물 송장·장인의 계약서로 채워야 합니다.</p>`:'';
- $('receiptResult').innerHTML=need<=0?'<p class="mini">이미 목표 평판에 도달했습니다.</p>':`<div class="goal-sum"><div><small>평판 1당 (영수증 1장)</small><strong>${fmtMoney(per1)}</strong></div><div><small>필요한 영수증</small><strong>${n.toLocaleString()}장</strong></div><div><small>예상 총비용</small><strong>${fmtMoney(total)}</strong></div></div>
+ $('receiptResult').innerHTML=need<=0?'<p class="mini">이미 목표 평판에 도달했습니다.</p>':`<div class="goal-sum"><div><small>평판 1당 (영수증 1장 = 평판 ${per})</small><strong>${fmtMoney(per1)}</strong></div><div><small>필요한 영수증</small><strong>${n.toLocaleString()}장</strong></div><div><small>예상 총비용</small><strong>${fmtMoney(total)}</strong></div></div>
  <ol class="goal-plan"><li><span><b>상인의 호의</b> ${(n*price).toLocaleString()}개</span><span>영수증 ${price}호의 × ${n.toLocaleString()}장 · 호의 1당 평균 ${fmtText(fav.cost/Math.max(fav.got,1))}</span><em>${fmtMoney(fav.cost)}</em></li>${used.slice(0,4).map(({c,k})=>`<li><span><b>빈 ${esc(c.name)}</b> ${k.toLocaleString()}개</span><span>영수증을 붙일 상자 · 하나 ${fmtText(c.cratePrice)}</span><em>${fmtMoney(k*c.cratePrice)}</em></li>`).join('')}${used.length>4?`<li><span>그 밖의 빈 상자 ${used.slice(4).reduce((s,u)=>s+u.k,0).toLocaleString()}개</span><span></span><em>${fmtMoney(used.slice(4).reduce((s,u)=>s+u.k*u.c.cratePrice,0))}</em></li>`:''}</ol>
  ${leftN>0?`<p class="mini warn">경매장의 빈 상자가 ${leftN.toLocaleString()}개 모자랍니다. 몬스터에게서 얻은 상자를 쓰면 됩니다.</p>`:''}${fav.left>0?`<p class="mini warn">호의를 모을 상자·재료 매물이 모자라 ${fav.left.toLocaleString()} 호의가 비었습니다.</p>`:''}${stageNote}
  ${w?`<div class="compare"><b>장인의 계약서와 비교</b><span>보유한 계약서로 물품만 살 때 평판 1당 최저 ${fmtText(w.own.per)} (${esc(w.own.r.itemName)})</span><span>계약서까지 살 때 평판 1당 최저 ${isFinite(w.buy.perW)?fmtText(w.buy.perW)+' ('+esc(w.buy.r.itemName)+')':'—'}</span><span class="mini">계약서는 같은 의뢰를 하루에 한 번만 평판으로 칠 수 있다고 알려져 있어, 많이 올릴 때는 영수증이 빠를 수 있습니다.</span></div>`:''}
- <p class="mini">영수증 1장 = 빈 상자 하나에 붙여 재고 수령인에게 내면 평판 50 (호의는 받지 않음). 호의 값은 위 ‘계산 기준’과 같은 방법으로 모을 때의 평균입니다. 빈 상자와 호의용 상자가 같은 매물을 나눠 쓰는 경우는 따로 빼지 않았습니다.</p>`;
+ <p class="mini">영수증 1장 = 빈 상자 하나에 붙여 재고 수령인에게 내면 평판 ${per}${legacy?` (기본 50 + 유산 특성 ${legacy*2}%)`:''} (호의는 받지 않음). 호의 값은 위 ‘계산 기준’과 같은 방법으로 모을 때의 평균입니다. 빈 상자와 호의용 상자가 같은 매물을 나눠 쓰는 경우는 따로 빼지 않았습니다.</p>`;
 }
 function renderGoal(list,o){
  const goal=Math.max(1,Math.floor(+$('goalFavor').value||0));

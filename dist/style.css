@@ -186,3 +186,7 @@ section#supplyGoal,section#supplyRank{padding-top:50px}
 @media(max-width:700px){.rep-grid{grid-template-columns:1fr}}
 
 .goal-input label.check{flex-direction:row;align-items:flex-start;gap:9px;font-weight:400;font-size:12px}
+
+.goal-input input[type=checkbox],.rep-grid input[type=checkbox]{width:auto;padding:0;font-size:inherit}
+.goal-input label.check small,.rep-checks label.check small{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:2px;line-height:1.5}
+.rep-inputs select{border:1px solid #d6dbce;background:#fff;padding:10px 12px;border-radius:4px;font-size:13px;width:100%}
