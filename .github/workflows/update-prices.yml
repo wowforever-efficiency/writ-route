@@ -50,17 +50,17 @@ jobs:
           fi
 
       - uses: actions/configure-pages@v5
-        if: github.event_name != 'schedule' || steps.save.outputs.changed == 'true'
+        if: github.event_name == 'push' || steps.save.outputs.changed == 'true'
 
       - name: 파일 버전 표시
-        if: github.event_name != 'schedule' || steps.save.outputs.changed == 'true'
+        if: github.event_name == 'push' || steps.save.outputs.changed == 'true'
         run: sed -i "s/__V__/${GITHUB_SHA::7}/g" dist/index.html
 
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name != 'schedule' || steps.save.outputs.changed == 'true'
+        if: github.event_name == 'push' || steps.save.outputs.changed == 'true'
         with:
           path: dist
 
       - id: deployment
-        if: github.event_name != 'schedule' || steps.save.outputs.changed == 'true'
+        if: github.event_name == 'push' || steps.save.outputs.changed == 'true'
         uses: actions/deploy-pages@v4
