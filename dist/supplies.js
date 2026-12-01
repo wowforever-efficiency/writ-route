@@ -2,7 +2,7 @@
 {
 const PRICE_API='';
 const S={data:null,open:new Set(),live:null};
-const BASE_FAVOR={초급:[5,10],수습:[10,20],숙련:[15,30]};
+const BASE_FAVOR={초급:[5,10],수습:[10,20],숙련:[15,30],전문:[20,40]};
 
 const SKEY='writ-route-supplies';
 const q=sel=>document.querySelector(sel),qa=sel=>[...document.querySelectorAll(sel)];
@@ -13,14 +13,13 @@ function opts(){
   buyCrate:$('buyCrate').checked,
   green:$('greenCrate').checked,
   profs:new Set(qa('[data-prof]:checked').map(i=>i.dataset.prof)),
-  tiers:new Set(qa('[data-tier]:checked').map(i=>i.dataset.tier)),
-  artisan:[Math.max(1,+$('favorArtisanG').value||20),Math.max(1,+$('favorArtisanC').value||40)]
+  tiers:new Set(qa('[data-tier]:checked').map(i=>i.dataset.tier))
  };
 }
 function saveOpts(){try{const o=opts();localStorage.setItem(SKEY,JSON.stringify({...o,profs:[...o.profs],tiers:[...o.tiers],goal:$('goalFavor').value,rc:{f:$('receiptFavor').value,s:$('rcStage').value,w:$('rcWithin').value,t:$('rcTarget').value,l:$('rcLabel').checked}}))}catch{}}
-function loadOpts(){try{const o=JSON.parse(localStorage.getItem(SKEY));if(!o)return;const m=q(`input[name=priceMode][value="${o.mode}"]`);if(m)m.checked=true;$('buyCrate').checked=o.buyCrate!==false;$('greenCrate').checked=!!o.green;qa('[data-prof]').forEach(i=>i.checked=(o.profs||[]).includes(i.dataset.prof));if(o.tiers)qa('[data-tier]').forEach(i=>i.checked=o.tiers.includes(i.dataset.tier));if(o.artisan){$('favorArtisanG').value=o.artisan[0];$('favorArtisanC').value=o.artisan[1]}if(o.goal)$('goalFavor').value=o.goal;if(o.rc){$('receiptFavor').value=o.rc.f||10;$('rcStage').value=o.rc.s||0;$('rcWithin').value=o.rc.w||0;$('rcTarget').value=o.rc.t||42000;$('rcLabel').checked=!!o.rc.l}}catch{}}
+function loadOpts(){try{const o=JSON.parse(localStorage.getItem(SKEY));if(!o)return;const m=q(`input[name=priceMode][value="${o.mode}"]`);if(m)m.checked=true;$('buyCrate').checked=o.buyCrate!==false;$('greenCrate').checked=!!o.green;qa('[data-prof]').forEach(i=>i.checked=(o.profs||[]).includes(i.dataset.prof));if(o.tiers)qa('[data-tier]').forEach(i=>i.checked=o.tiers.includes(i.dataset.tier));if(o.goal)$('goalFavor').value=o.goal;if(o.rc){$('receiptFavor').value=o.rc.f||10;$('rcStage').value=o.rc.s||0;$('rcWithin').value=o.rc.w||0;$('rcTarget').value=o.rc.t||42000;$('rcLabel').checked=!!o.rc.l}}catch{}}
 
-function favorOf(c,o){const b=c.tier==='전문'?o.artisan:BASE_FAVOR[c.tier]||[c.favor||0,c.favor||0];const v=c.crafted?b[1]:b[0];return(o.green?2:1)*v}
+function favorOf(c,o){const b=BASE_FAVOR[c.tier]||[c.favor||0,c.favor||0];const v=c.crafted?b[1]:b[0];return(o.green?2:1)*v}
 
 function makeCoster(o){
  const items=S.data.items,memo=new Map();
@@ -77,7 +76,7 @@ function rowHTML(c,rank,o){
  if(t.use==='ah'&&t.stock<t.qty)warn.push(`${t.name} 매물 ${t.stock}개`);
  return `<details class="supply-row${rank===1?' is-best':''}"${S.open.has(c.id)?' open':''} data-id="${c.id}"><summary>
  <span class="rank">${rank}</span>
- <span class="s-name"><b>${esc(c.name)}</b><small>${esc(c.tier)} · ${c.crafted?'제작품':'채집물'} · 호의 ${c.favor}${c.tier==='전문'&&c.crafted?' (추정)':''}</small></span>
+ <span class="s-name"><b>${esc(c.name)}</b><small>${esc(c.tier)} · ${c.crafted?'제작품':'채집물'} · 호의 ${c.favor}</small></span>
  <span class="s-bundle"><b>${esc(t.name)} × ${t.qty}</b><small>${t.use==='craft'?'직접 제작':'경매장 구매'} ${fmtMoney(t.fill)}${warn.length?` · <em class="warn">${esc(warn.join(' · '))}</em>`:''}</small></span>
  <span class="s-crate"><small>상자</small>${o.buyCrate?fmtMoney(c.crateCost):'<span class="muted">보유</span>'}</span>
  <span class="s-per"><small>호의 1당</small>${fmtMoney(c.perFavor)}</span></summary>
@@ -164,7 +163,6 @@ function showView(){
 
 loadOpts();
 $('supplyPanel').addEventListener('change',()=>{saveOpts();render()});
-$('supplyPanel').addEventListener('input',e=>{if(e.target.type==='number'){saveOpts();render()}});
 $('goalFavor').addEventListener('input',()=>{saveOpts();if(S.data)render()});
 $('supplyRep').addEventListener('input',()=>{saveOpts();if(S.data)render()});
 $('supplyRep').addEventListener('change',()=>{saveOpts();if(S.data)render()});
