@@ -1,0 +1,7 @@
+cache/
+*.html
+!dist/index.html
+rows.json
+tooltip.json
+__pycache__/
+*.zip
