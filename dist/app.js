@@ -51,7 +51,24 @@ function stepsOf(l){
  out.push({icon:'◎',text:'지역 안 이동 · 반납',min:l.entry?l.entry.loop:0,kind:'zone'});
  return out;
 }
+const REP_LEVELS=[0,3000,9000,21000,42000];
+function renderRep(){
+ const el=$('repResult');if(!el)return;
+ const cur=REP_LEVELS[+$('repStage').value]+Math.max(0,+$('repWithin').value||0),target=+$('repTarget').value,label=$('repLabel').checked?2000:0,buy=$('repBuyWrit').checked;
+ const need=Math.max(0,target-cur-label),rr=selectedRows().filter(r=>r.reputation);
+ if(need<=0){el.innerHTML='<p class="mini">이미 목표 평판에 도달했습니다.</p>';return}
+ if(!rr.length){el.innerHTML='<p class="mini">계약서를 담으면 몇 바퀴가 필요한지 계산합니다.</p>';return}
+ const priced=rr.filter(r=>r.cost!=null&&(!buy||r.writPrice!=null)),rep=rr.reduce((s,r)=>s+r.reputation,0),cost=priced.reduce((s,r)=>s+r.cost+(buy?r.writPrice:0),0);
+ const runs=Math.ceil(need/rep),best=priced.map(r=>({r,per:(r.cost+(buy?r.writPrice:0))/r.reputation})).sort((x,y)=>x.per-y.per).slice(0,3);
+ el.innerHTML=`<div class="goal-sum"><div><small>남은 평판</small><strong>${need.toLocaleString()}</strong></div><div><small>한 바퀴 평판 · 비용</small><strong>+${rep.toLocaleString()}</strong><small>${moneyText(cost)}${priced.length<rr.length?` (시세 없는 ${rr.length-priced.length}종 제외)`:''}</small></div><div><small>필요한 바퀴</small><strong>${runs.toLocaleString()}바퀴</strong><small>같은 의뢰는 하루 한 번 → 약 ${runs.toLocaleString()}일</small></div><div><small>예상 총비용 · 평판 1당</small><strong>${money(cost*runs)}</strong><small>${moneyText(Math.round(cost/rep))}</small></div></div>${best.length?`<p class="mini">평판 1당 가장 싼 계약서: ${best.map(b=>`${esc(b.r.itemName)} ${moneyText(Math.round(b.per))}`).join(' · ')}</p>`:''}<p class="mini">약간 우호적 이후에는 잘못 놓인 보급품 탭의 ‘위조된 배달 영수증’으로도 평판을 올릴 수 있습니다. <a href="#supplyRep">영수증 계산 보기 →</a></p>`;
+ try{localStorage.setItem('writ-route-rep',JSON.stringify({s:$('repStage').value,w:$('repWithin').value,t:$('repTarget').value,l:$('repLabel').checked,b:buy}))}catch{}
+}
+function setupRep(){
+ try{const s=JSON.parse(localStorage.getItem('writ-route-rep'));if(s){$('repStage').value=s.s||0;$('repWithin').value=s.w||0;$('repTarget').value=s.t||42000;$('repLabel').checked=!!s.l;$('repBuyWrit').checked=!!s.b}}catch{}
+ $('repGoal').addEventListener('input',renderRep);$('repGoal').addEventListener('change',renderRep);
+}
 function renderPlan(){
+ renderRep();
  const rr=selectedRows(),known=rr.filter(r=>r.cost!=null),allKnown=rr.filter(r=>r.cost!=null&&r.writPrice!=null);
  $('selectedCount').textContent=rr.length;
  $('selectedCost').innerHTML=money(known.reduce((s,r)=>s+r.cost,0))+(known.length<rr.length?'<small>시세 없는 '+(rr.length-known.length)+'종 제외</small>':'');
@@ -114,6 +131,7 @@ async function init(){
  $('dataSummary').textContent=`150종 중 지도 위치 확인 ${rows.filter(r=>r.npc).length}종. 기본 예산 조건에 맞는 ${ok.length}종은 모두 반납 좌표를 확인했습니다.`;
  for(const id of['search','continent','zone','profession','sort','mat150','mat100','writ50','writ100','withWrit'])$(id).addEventListener(id==='search'?'input':'change',render);
  setupTravel();
+ setupRep();
  $('rows').addEventListener('change',e=>{const id=Number(e.target.dataset.select);if(!id)return;e.target.checked?selected.add(id):selected.delete(id);save();if($('bestResult').innerHTML)$('bestResult').innerHTML='<p class="mini">담은 계약서가 바뀌었습니다. 다시 찾아주세요.</p>';$('catalogSummary').textContent=`${visible.length}종 표시 · ${selected.size}종 담음`;renderPlan()});
  $('routeGroups').addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('.stop-detail'))return;d.open?openStops.add(d.dataset.zone):openStops.delete(d.dataset.zone)},true);
  const setAll=v=>{document.querySelectorAll('.stop-detail').forEach(d=>{d.open=v;v?openStops.add(d.dataset.zone):openStops.delete(d.dataset.zone)})};

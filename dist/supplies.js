@@ -17,8 +17,8 @@ function opts(){
   artisan:[Math.max(1,+$('favorArtisanG').value||20),Math.max(1,+$('favorArtisanC').value||40)]
  };
 }
-function saveOpts(){try{const o=opts();localStorage.setItem(SKEY,JSON.stringify({...o,profs:[...o.profs],tiers:[...o.tiers],goal:$('goalFavor').value}))}catch{}}
-function loadOpts(){try{const o=JSON.parse(localStorage.getItem(SKEY));if(!o)return;const m=q(`input[name=priceMode][value="${o.mode}"]`);if(m)m.checked=true;$('buyCrate').checked=o.buyCrate!==false;$('greenCrate').checked=!!o.green;qa('[data-prof]').forEach(i=>i.checked=(o.profs||[]).includes(i.dataset.prof));if(o.tiers)qa('[data-tier]').forEach(i=>i.checked=o.tiers.includes(i.dataset.tier));if(o.artisan){$('favorArtisanG').value=o.artisan[0];$('favorArtisanC').value=o.artisan[1]}if(o.goal)$('goalFavor').value=o.goal}catch{}}
+function saveOpts(){try{const o=opts();localStorage.setItem(SKEY,JSON.stringify({...o,profs:[...o.profs],tiers:[...o.tiers],goal:$('goalFavor').value,rc:{f:$('receiptFavor').value,s:$('rcStage').value,w:$('rcWithin').value,t:$('rcTarget').value,l:$('rcLabel').checked}}))}catch{}}
+function loadOpts(){try{const o=JSON.parse(localStorage.getItem(SKEY));if(!o)return;const m=q(`input[name=priceMode][value="${o.mode}"]`);if(m)m.checked=true;$('buyCrate').checked=o.buyCrate!==false;$('greenCrate').checked=!!o.green;qa('[data-prof]').forEach(i=>i.checked=(o.profs||[]).includes(i.dataset.prof));if(o.tiers)qa('[data-tier]').forEach(i=>i.checked=o.tiers.includes(i.dataset.tier));if(o.artisan){$('favorArtisanG').value=o.artisan[0];$('favorArtisanC').value=o.artisan[1]}if(o.goal)$('goalFavor').value=o.goal;if(o.rc){$('receiptFavor').value=o.rc.f||10;$('rcStage').value=o.rc.s||0;$('rcWithin').value=o.rc.w||0;$('rcTarget').value=o.rc.t||42000;$('rcLabel').checked=!!o.rc.l}}catch{}}
 
 function favorOf(c,o){const b=c.tier==='전문'?o.artisan:BASE_FAVOR[c.tier]||[c.favor||0,c.favor||0];const v=c.crafted?b[1]:b[0];return(o.green?2:1)*v}
 
@@ -68,6 +68,7 @@ function render(){
  $('supplySummary').textContent=`${list.length}종 · ${o.mode==='min'?'최저가':'시세'} 기준${o.buyCrate?' · 상자 구매 포함':''}${o.profs.size?' · 제작: '+[...o.profs].join(', '):''}`;
  $('supplyRows').innerHTML=list.length?list.map((c,i)=>rowHTML(c,i+1,o)).join(''):'<p class="empty">선택한 등급이 없습니다.</p>';
  renderGoal(list,o);
+ renderReceipt(list,o);
 }
 
 function rowHTML(c,rank,o){
@@ -84,16 +85,41 @@ function rowHTML(c,rank,o){
  <p class="mini">상자 경매장 최저가 ${c.cratePrice!=null?fmtMoney(c.cratePrice):'—'} · 매물 ${c.crateStock}개 · <a href="https://wow.kraplo.com/item?item_id=${c.id}" target="_blank" rel="noopener">상자 시세 ↗</a></p></details>`;
 }
 
-function renderGoal(list,o){
- const goal=Math.max(1,Math.floor(+$('goalFavor').value||0));
- const usable=list.filter(c=>isFinite(c.perFavor));
- if(!usable.length){$('goalResult').innerHTML='<p class="mini">계산할 수 있는 보급품이 없습니다.</p>';return}
+function favorPlan(usable,o,goal){
  const opts2=[];for(const c of usable)for(const b of c.bundles){if(!isFinite(b.perFavor))continue;opts2.push({c,b,per:b.perFavor,cap:b.use==='ah'?Math.floor(b.stock/b.qty):Infinity})}
  opts2.sort((x,y)=>x.per-y.per);
  const crateLeft=new Map(usable.map(c=>[c.id,o.buyCrate?c.crateStock:Infinity]));
  let left=goal,cost=0;const plan=[];
  for(const x of opts2){if(left<=0)break;const cl=crateLeft.get(x.c.id);const n=Math.min(Math.ceil(left/x.c.favor),cl,x.cap);if(n<=0)continue;crateLeft.set(x.c.id,cl-n);plan.push({c:x.c,b:x.b,n});left-=n*x.c.favor;cost+=n*(x.b.fill+x.c.crateCost)}
- const got=goal-left;
+ return{cost,left,plan,got:goal-left};
+}
+const REP_STAGES=[['중립적',0],['약간 우호적',3000],['우호적',9000],['매우 우호적',21000],['확고한 동맹',42000]];
+function writBestPerRep(){
+ try{if(typeof rows==='undefined'||!rows.length)return null;const c=rows.filter(r=>r.cost!=null&&r.reputation&&r.stock>=r.quantity).map(r=>({r,per:r.cost/r.reputation,perW:r.writPrice!=null?(r.cost+r.writPrice)/r.reputation:Infinity}));if(!c.length)return null;const a=c.slice().sort((x,y)=>x.per-y.per)[0],b=c.slice().sort((x,y)=>x.perW-y.perW)[0];return{own:a,buy:b}}catch{return null}
+}
+function renderReceipt(list,o){
+ const price=Math.max(1,+$('receiptFavor').value||10),cur=REP_STAGES[+$('rcStage').value][1]+Math.max(0,+$('rcWithin').value||0),target=+$('rcTarget').value,label=$('rcLabel').checked?2000:0;
+ const need=Math.max(0,target-cur-label),n=Math.ceil(need/50);
+ const usable=list.filter(c=>isFinite(c.perFavor));
+ const all=S.data.crates.filter(c=>c.cratePrice!=null&&c.crateStock>0).sort((a,b)=>a.cratePrice-b.cratePrice);
+ if(!usable.length||!all.length){$('receiptResult').innerHTML='<p class="mini">계산할 수 있는 보급품이 없습니다.</p>';return}
+ const one=favorPlan(usable,o,price);
+ const per1=(all[0].cratePrice+one.cost)/50;
+ let crates=0,leftN=n;const used=[];for(const c of all){if(leftN<=0)break;const k=Math.min(leftN,c.crateStock);used.push({c,k});crates+=k*c.cratePrice;leftN-=k}
+ const fav=favorPlan(usable,o,n*price);
+ const total=crates+fav.cost,w=writBestPerRep();
+ const stageNote=cur<3000?`<p class="mini warn">영수증은 약간 우호적(3,000)부터 살 수 있습니다. 지금 평판에서는 먼저 ${(3000-cur-label>0?(3000-cur-label).toLocaleString():0)} 평판을 화물 송장·장인의 계약서로 채워야 합니다.</p>`:'';
+ $('receiptResult').innerHTML=need<=0?'<p class="mini">이미 목표 평판에 도달했습니다.</p>':`<div class="goal-sum"><div><small>평판 1당 (영수증 1장)</small><strong>${fmtMoney(per1)}</strong></div><div><small>필요한 영수증</small><strong>${n.toLocaleString()}장</strong></div><div><small>예상 총비용</small><strong>${fmtMoney(total)}</strong></div></div>
+ <ol class="goal-plan"><li><span><b>상인의 호의</b> ${(n*price).toLocaleString()}개</span><span>영수증 ${price}호의 × ${n.toLocaleString()}장 · 호의 1당 평균 ${fmtText(fav.cost/Math.max(fav.got,1))}</span><em>${fmtMoney(fav.cost)}</em></li>${used.slice(0,4).map(({c,k})=>`<li><span><b>빈 ${esc(c.name)}</b> ${k.toLocaleString()}개</span><span>영수증을 붙일 상자 · 하나 ${fmtText(c.cratePrice)}</span><em>${fmtMoney(k*c.cratePrice)}</em></li>`).join('')}${used.length>4?`<li><span>그 밖의 빈 상자 ${used.slice(4).reduce((s,u)=>s+u.k,0).toLocaleString()}개</span><span></span><em>${fmtMoney(used.slice(4).reduce((s,u)=>s+u.k*u.c.cratePrice,0))}</em></li>`:''}</ol>
+ ${leftN>0?`<p class="mini warn">경매장의 빈 상자가 ${leftN.toLocaleString()}개 모자랍니다. 몬스터에게서 얻은 상자를 쓰면 됩니다.</p>`:''}${fav.left>0?`<p class="mini warn">호의를 모을 상자·재료 매물이 모자라 ${fav.left.toLocaleString()} 호의가 비었습니다.</p>`:''}${stageNote}
+ ${w?`<div class="compare"><b>장인의 계약서와 비교</b><span>보유한 계약서로 물품만 살 때 평판 1당 최저 ${fmtText(w.own.per)} (${esc(w.own.r.itemName)})</span><span>계약서까지 살 때 평판 1당 최저 ${isFinite(w.buy.perW)?fmtText(w.buy.perW)+' ('+esc(w.buy.r.itemName)+')':'—'}</span><span class="mini">계약서는 같은 의뢰를 하루에 한 번만 평판으로 칠 수 있다고 알려져 있어, 많이 올릴 때는 영수증이 빠를 수 있습니다.</span></div>`:''}
+ <p class="mini">영수증 1장 = 빈 상자 하나에 붙여 재고 수령인에게 내면 평판 50 (호의는 받지 않음). 호의 값은 위 ‘계산 기준’과 같은 방법으로 모을 때의 평균입니다. 빈 상자와 호의용 상자가 같은 매물을 나눠 쓰는 경우는 따로 빼지 않았습니다.</p>`;
+}
+function renderGoal(list,o){
+ const goal=Math.max(1,Math.floor(+$('goalFavor').value||0));
+ const usable=list.filter(c=>isFinite(c.perFavor));
+ if(!usable.length){$('goalResult').innerHTML='<p class="mini">계산할 수 있는 보급품이 없습니다.</p>';return}
+ const{cost,left,plan,got}=favorPlan(usable,o,goal);
  $('goalResult').innerHTML=`<div class="goal-sum"><div><small>예상 비용</small><strong>${fmtMoney(cost)}</strong></div><div><small>얻는 호의</small><strong>${Math.max(got,0).toLocaleString()}</strong></div><div><small>호의 1당 평균</small><strong>${fmtMoney(cost/Math.max(got,1))}</strong></div></div>
  <ol class="goal-plan">${plan.map(({c,b,n})=>`<li><span><b>${esc(c.name)}</b> ${n}개</span><span>${esc(b.name)} × ${(b.qty*n).toLocaleString()}${b.use==='craft'?' (직접 제작)':''}</span><em>${fmtMoney(n*(b.fill+c.crateCost))}</em></li>`).join('')}</ol>
  ${left>0?`<p class="mini warn">경매장 상자·재료 매물이 모자라 ${left.toLocaleString()} 호의가 남습니다. 몬스터에게서 얻은 상자를 더하거나 ‘빈 상자를 경매장에서 사서 채움’을 끄고 계산해 보세요.</p>`:''}
@@ -116,7 +142,7 @@ async function load(force){
  try{
   if(!S.data||!PRICE_API){const r=await fetch('supplies.json'+(force?'?t='+Date.now():''),{cache:force?'no-store':'default'});if(!r.ok)throw Error(r.status);S.data=await r.json()}
   if(PRICE_API){try{await livePrices();S.live=Date.now();note='Kraplo에서 방금 조회'}catch(e){note='실시간 조회 실패 · 저장된 시세 표시';console.error(e)}}
-  else note='10분마다 자동 갱신';
+  else note='5분마다 자동 갱신';
   const t=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(S.data.collectedAt));
   const age=Math.round((Date.now()-new Date(S.data.collectedAt))/60000);
   $('supplySnapshot').textContent=`경매장 자료 ${t} KST · Kraplo`;
@@ -140,6 +166,8 @@ loadOpts();
 $('supplyPanel').addEventListener('change',()=>{saveOpts();render()});
 $('supplyPanel').addEventListener('input',e=>{if(e.target.type==='number'){saveOpts();render()}});
 $('goalFavor').addEventListener('input',()=>{saveOpts();if(S.data)render()});
+$('supplyRep').addEventListener('input',()=>{saveOpts();if(S.data)render()});
+$('supplyRep').addEventListener('change',()=>{saveOpts();if(S.data)render()});
 $('goalPresets').addEventListener('click',e=>{const b=e.target.closest('[data-goal]');if(!b)return;$('goalFavor').value=b.dataset.goal;saveOpts();render()});
 $('supplyRefresh').onclick=()=>load(true);
 $('supplyRows').addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('.supply-row'))return;const id=+d.dataset.id;d.open?S.open.add(id):S.open.delete(id)},true);
