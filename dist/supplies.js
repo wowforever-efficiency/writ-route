@@ -1,6 +1,7 @@
 'use strict';
 {
-const S={data:null,open:new Set()};
+const PRICE_API='';
+const S={data:null,open:new Set(),live:null};
 const BASE_FAVOR={초급:[5,10],수습:[10,20],숙련:[15,30]};
 
 const SKEY='writ-route-supplies';
@@ -75,7 +76,7 @@ function rowHTML(c,rank,o){
  if(t.use==='ah'&&t.stock<t.qty)warn.push(`${t.name} 매물 ${t.stock}개`);
  return `<details class="supply-row${rank===1?' is-best':''}"${S.open.has(c.id)?' open':''} data-id="${c.id}"><summary>
  <span class="rank">${rank}</span>
- <span class="s-name"><b>${esc(c.name)}</b><small>${esc(c.tier)} · ${c.crafted?'제작품':'채집물'} · 호의 ${c.favor}${c.tier==='전문'?' (추정)':''}</small></span>
+ <span class="s-name"><b>${esc(c.name)}</b><small>${esc(c.tier)} · ${c.crafted?'제작품':'채집물'} · 호의 ${c.favor}${c.tier==='전문'&&c.crafted?' (추정)':''}</small></span>
  <span class="s-bundle"><b>${esc(t.name)} × ${t.qty}</b><small>${t.use==='craft'?'직접 제작':'경매장 구매'} ${fmtMoney(t.fill)}${warn.length?` · <em class="warn">${esc(warn.join(' · '))}</em>`:''}</small></span>
  <span class="s-crate"><small>상자</small>${o.buyCrate?fmtMoney(c.crateCost):'<span class="muted">보유</span>'}</span>
  <span class="s-per"><small>호의 1당</small>${fmtMoney(c.perFavor)}</span></summary>
@@ -99,12 +100,27 @@ function renderGoal(list,o){
  <p class="mini">${o.buyCrate?'상자와 재료는 호의 1당 싼 순서로, 경매장 매물 수만큼만 산다고 계산했습니다. ':'재료는 경매장 매물 수만큼만 산다고 계산했습니다. '}재료를 한꺼번에 많이 사면 최저가보다 비싸지므로 ‘시세’ 기준이 더 현실적입니다.</p>`;
 }
 
+async function livePrices(){
+ const d=S.data,ids=[...new Set([...Object.keys(d.items).map(Number),...d.crates.map(c=>c.id)])],chunks=[];
+ for(let i=0;i<ids.length;i+=45)chunks.push(ids.slice(i,i+45));
+ const res=await Promise.all(chunks.map(c=>fetch(`${PRICE_API}/prices?ids=${c.join(',')}`,{cache:'no-store'}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()})));
+ let maxT=0,got=0;
+ for(const r of res)for(const[id,v]of Object.entries(r.values||{})){if(!v)continue;got++;maxT=Math.max(maxT,v.t||0);const it=d.items[id];if(it)Object.assign(it,{min:v.min,market:v.market,stock:v.stock});for(const c of d.crates)if(c.id===+id)Object.assign(c,{cratePrice:v.min,crateStock:v.stock})}
+ if(!got)throw Error('empty');
+ if(maxT)d.collectedAt=new Date(maxT*1000).toISOString();
+ return got;
+}
 async function load(force){
  const btn=$('supplyRefresh');btn.disabled=true;$('supplyRefreshNote').textContent='시세를 불러오는 중…';
- try{const r=await fetch('supplies.json'+(force?'?t='+Date.now():''),{cache:force?'no-store':'default'});if(!r.ok)throw Error(r.status);S.data=await r.json();
+ let note='';
+ try{
+  if(!S.data||!PRICE_API){const r=await fetch('supplies.json'+(force?'?t='+Date.now():''),{cache:force?'no-store':'default'});if(!r.ok)throw Error(r.status);S.data=await r.json()}
+  if(PRICE_API){try{await livePrices();S.live=Date.now();note='Kraplo에서 방금 조회'}catch(e){note='실시간 조회 실패 · 저장된 시세 표시';console.error(e)}}
+  else note='매시 자동 갱신';
   const t=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(S.data.collectedAt));
-  $('supplySnapshot').textContent=`시세 ${t} KST · ${S.data.source}`;
-  const age=Math.round((Date.now()-new Date(S.data.collectedAt))/60000);$('supplyRefreshNote').textContent=`${t} KST 시세${age>=0?` · ${age<60?age+'분':Math.floor(age/60)+'시간'} 전`:''} · 매시 자동 갱신`;
+  const age=Math.round((Date.now()-new Date(S.data.collectedAt))/60000);
+  $('supplySnapshot').textContent=`경매장 자료 ${t} KST · Kraplo`;
+  $('supplyRefreshNote').textContent=`경매장 자료 ${t} KST${age>=0?` (${age<60?age+'분':Math.floor(age/60)+'시간'} 전)`:''} · ${note}`;
   render();
  }catch(e){$('supplyRefreshNote').textContent='시세를 불러오지 못했습니다. 다시 눌러주세요.';console.error(e)}
  btn.disabled=false;
@@ -130,6 +146,6 @@ $('supplyRows').addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d
 $('supplyExpand').onclick=()=>{$('supplyBox').open=true;qa('.supply-row').forEach(d=>{d.open=true;S.open.add(+d.dataset.id)})};
 $('supplyCollapse').onclick=()=>{qa('.supply-row').forEach(d=>{d.open=false});S.open.clear()};
 window.addEventListener('hashchange',showView);
-setInterval(()=>{if(S.data&&!document.hidden)load(true)},10*60*1000);
+setInterval(()=>{if(S.data&&!document.hidden)load(true)},5*60*1000);
 showView();
 }

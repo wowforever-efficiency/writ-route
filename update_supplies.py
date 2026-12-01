@@ -1,12 +1,11 @@
-import json, re, sys, time, urllib.request
+import json, sys, time, urllib.request
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).parent
 DATA = ROOT / 'dist' / 'supplies.json'
-URL = 'https://wow.kraplo.com/item?item_id={}'
-COIN = {'gold': 10000, 'silver': 100, 'copper': 1}
+URL = 'https://wow.kraplo.com/item/history?item_id={}&house=110&days=1'
 
 
 def fetch(url):
@@ -20,25 +19,17 @@ def fetch(url):
             time.sleep(1.5)
 
 
-def coins(fragment):
-    found = re.findall(r'coin--(gold|silver|copper)">(\d+)', fragment)
-    return sum(COIN[k] * int(v) for k, v in found) if found else None
-
-
-def pvp_alliance(html):
-    for m in re.finditer(r'PvP\s*<span class="faction faction--alliance">얼라이언스</span>\s*</th>', html):
-        row = html[m.end():html.find('</tr>', m.end())]
-        if 'data-label="최저가"' not in row:
-            continue
-        cell = lambda label: (re.search(r'data-label="' + label + r'">(.*?)</td>', row, re.S) or [None, ''])[1]
-        qty = re.sub(r'\D', '', cell('수량'))
-        return coins(cell('최저가')), coins(cell('시세')), int(qty) if qty else 0
-    return None, None, 0
+def latest(text):
+    points = json.loads(text).get('points') or []
+    if not points:
+        return None, None, 0
+    p = points[-1]
+    return p.get('min'), p.get('market'), p.get('quantity') or 0
 
 
 def update(item_id):
     try:
-        return item_id, pvp_alliance(fetch(URL.format(item_id))), None
+        return item_id, latest(fetch(URL.format(item_id))), None
     except Exception as e:
         return item_id, None, str(e)
 
