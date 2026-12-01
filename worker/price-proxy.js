@@ -1,4 +1,4 @@
-const ALLOWED_ORIGINS = ['https://jaeho9905.github.io'];
+const ALLOWED_ORIGINS = ['https://wowforever-efficiency.github.io'];
 const HOUSE = 110;
 const MAX_IDS = 45;
 const TTL_MS = 3 * 60 * 1000;
@@ -25,7 +25,7 @@ async function latest(id) {
   const hit = memory.get(id);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
   const res = await fetch(`https://wow.kraplo.com/item/history?item_id=${id}&house=${HOUSE}&days=1`, {
-    headers: { 'User-Agent': 'writ-route price proxy (jaeho9905.github.io/writ-route)', 'Accept': 'application/json' },
+    headers: { 'User-Agent': 'writ-route price proxy (wowforever-efficiency.github.io/writ-route)', 'Accept': 'application/json' },
   });
   if (!res.ok) throw new Error(`kraplo ${res.status}`);
   const data = await res.json();
