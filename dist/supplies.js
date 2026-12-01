@@ -9,15 +9,15 @@ const q=sel=>document.querySelector(sel),qa=sel=>[...document.querySelectorAll(s
 
 function opts(){
  return{
-  mode:(q('input[name=priceMode]:checked')||{}).value||'min',
+  mode:(q('input[name=priceMode]:checked')||{}).value||'market',
   buyCrate:$('buyCrate').checked,
   green:$('greenCrate').checked,
   profs:new Set(qa('[data-prof]:checked').map(i=>i.dataset.prof)),
   tiers:new Set(qa('[data-tier]:checked').map(i=>i.dataset.tier))
  };
 }
-function saveOpts(){try{const o=opts();localStorage.setItem(SKEY,JSON.stringify({...o,profs:[...o.profs],tiers:[...o.tiers],goal:$('goalFavor').value,rc:{f:$('receiptFavor').value,s:$('rcStage').value,w:$('rcWithin').value,t:$('rcTarget').value,l:$('rcLabel').checked,g:$('rcLegacy').value}}))}catch{}}
-function loadOpts(){try{const o=JSON.parse(localStorage.getItem(SKEY));if(!o)return;const m=q(`input[name=priceMode][value="${o.mode}"]`);if(m)m.checked=true;$('buyCrate').checked=o.buyCrate!==false;$('greenCrate').checked=!!o.green;qa('[data-prof]').forEach(i=>i.checked=(o.profs||[]).includes(i.dataset.prof));if(o.tiers)qa('[data-tier]').forEach(i=>i.checked=o.tiers.includes(i.dataset.tier));if(o.goal)$('goalFavor').value=o.goal;if(o.rc){$('receiptFavor').value=o.rc.f||10;$('rcStage').value=o.rc.s||0;$('rcWithin').value=o.rc.w||0;$('rcTarget').value=o.rc.t||42000;$('rcLabel').checked=!!o.rc.l;$('rcLegacy').value=o.rc.g||0}}catch{}}
+function saveOpts(){try{const o=opts();localStorage.setItem(SKEY,JSON.stringify({...o,v2:1,profs:[...o.profs],tiers:[...o.tiers],goal:$('goalFavor').value,rc:{f:$('receiptFavor').value,s:$('rcStage').value,w:$('rcWithin').value,t:$('rcTarget').value,l:$('rcLabel').checked,g:$('rcLegacy').value}}))}catch{}}
+function loadOpts(){try{const o=JSON.parse(localStorage.getItem(SKEY));if(!o)return;if(!o.v2){o.mode='market'}const m=q(`input[name=priceMode][value="${o.mode}"]`);if(m)m.checked=true;$('buyCrate').checked=o.buyCrate!==false;$('greenCrate').checked=!!o.green;qa('[data-prof]').forEach(i=>i.checked=(o.profs||[]).includes(i.dataset.prof));if(o.tiers)qa('[data-tier]').forEach(i=>i.checked=o.tiers.includes(i.dataset.tier));if(o.goal)$('goalFavor').value=o.goal;if(o.rc){$('receiptFavor').value=o.rc.f||10;$('rcStage').value=o.rc.s||0;$('rcWithin').value=o.rc.w||0;$('rcTarget').value=o.rc.t||42000;$('rcLabel').checked=!!o.rc.l;$('rcLegacy').value=o.rc.g||0}}catch{}}
 
 function favorOf(c,o){const b=BASE_FAVOR[c.tier]||[c.favor||0,c.favor||0];const v=c.crafted?b[1]:b[0];return(o.green?2:1)*v}
 
