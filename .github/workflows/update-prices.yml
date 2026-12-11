@@ -13,12 +13,13 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: prices-deploy
   cancel-in-progress: false
 
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
