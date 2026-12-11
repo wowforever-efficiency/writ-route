@@ -5,3 +5,5 @@ rows.json
 tooltip.json
 __pycache__/
 *.zip
+
+scripts/update-prices.log

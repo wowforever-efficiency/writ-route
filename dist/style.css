@@ -190,3 +190,11 @@ section#supplyGoal,section#supplyRank{padding-top:50px}
 .goal-input input[type=checkbox],.rep-grid input[type=checkbox]{width:auto;padding:0;font-size:inherit}
 .goal-input label.check small,.rep-checks label.check small{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:2px;line-height:1.5}
 .rep-inputs select{border:1px solid #d6dbce;background:#fff;padding:10px 12px;border-radius:4px;font-size:13px;width:100%}
+
+.goal-legend{margin:0;padding:12px 22px;font-size:12px;color:var(--muted);border-bottom:1px solid #e9e9e0;background:#f7f8f1}
+.goal-legend a{color:var(--green);text-decoration:underline}
+.goal-buy{grid-column:2/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;font-size:12px;background:#eef3e6;border:1px solid #cddbbd;border-radius:4px;padding:7px 12px}
+.goal-buy b{color:var(--green);font-size:11px}
+.goal-buy span{flex:1;min-width:0}
+.goal-buy em{font-style:normal;font-weight:600;margin-left:auto}
+@media(max-width:700px){.goal-buy{grid-column:1/-1}}

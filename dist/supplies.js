@@ -65,7 +65,10 @@ function render(){
  $('bestCrate').innerHTML=best?`<b>${esc(best.name)}</b> · ${esc(best.tier)} · 호의 ${best.favor}`:'조건에 맞는 보급품이 없습니다.';
  $('bestBundle').textContent=best?`${best.top.name} × ${best.top.qty}${best.top.use==='craft'?' (직접 제작)':''}로 채우기`:'—';
  $('supplySummary').textContent=`${list.length}종 · ${o.mode==='min'?'최저가':'시세'} 기준${o.buyCrate?' · 상자 구매 포함':''}${o.profs.size?' · 제작: '+[...o.profs].join(', '):''}`;
- $('supplyRows').innerHTML=list.length?list.map((c,i)=>rowHTML(c,i+1,o)).join(''):'<p class="empty">선택한 등급이 없습니다.</p>';
+ const goal=Math.max(1,Math.floor(+$('goalFavor').value||0)),gp=favorPlan(list.filter(c=>isFinite(c.perFavor)),o,goal);
+ S.goalMap=new Map();for(const x of gp.plan){if(!S.goalMap.has(x.c.id))S.goalMap.set(x.c.id,[]);S.goalMap.get(x.c.id).push(x)}
+ S.goal=goal;
+ $('supplyRows').innerHTML=(list.length?`<p class="goal-legend">목표 호의 <b>${goal.toLocaleString()}</b> 기준으로 채울 상자 수와 살 재료를 각 보급품에 표시했습니다. <a href="#supplyGoal">목표 바꾸기 →</a></p>`:'')+(list.length?list.map((c,i)=>rowHTML(c,i+1,o)).join(''):'<p class="empty">선택한 등급이 없습니다.</p>');
  renderGoal(list,o);
  renderReceipt(list,o);
 }
@@ -74,12 +77,14 @@ function rowHTML(c,rank,o){
  const t=c.top,warn=[];
  if(o.buyCrate&&c.crateStock<5)warn.push(`상자 매물 ${c.crateStock}개`);
  if(t.use==='ah'&&t.stock<t.qty)warn.push(`${t.name} 매물 ${t.stock}개`);
- return `<details class="supply-row${rank===1?' is-best':''}"${S.open.has(c.id)?' open':''} data-id="${c.id}"><summary>
+ const g=(S.goalMap&&S.goalMap.get(c.id))||[];
+ const buy=g.length?`<div class="goal-buy"><b>목표 ${S.goal.toLocaleString()} 호의</b><span>${g.map(({b,n})=>`상자 ${n}개 · ${esc(b.name)} ${(b.qty*n).toLocaleString()}개${b.use==='craft'?' (직접 제작)':''}`).join(' / ')}${o.buyCrate?` · 빈 상자 ${g.reduce((s,x)=>s+x.n,0)}개 구매`:''}</span><em>${fmtMoney(g.reduce((s,x)=>s+x.n*(x.b.fill+c.crateCost),0))}</em></div>`:'';
+ return `<details class="supply-row${rank===1?' is-best':''}${g.length?' in-goal':''}"${S.open.has(c.id)?' open':''} data-id="${c.id}"><summary>
  <span class="rank">${rank}</span>
  <span class="s-name"><b>${esc(c.name)}</b><small>${esc(c.tier)} · ${c.crafted?'제작품':'채집물'} · 호의 ${c.favor}</small></span>
  <span class="s-bundle"><b>${esc(t.name)} × ${t.qty}</b><small>${t.use==='craft'?'직접 제작':'경매장 구매'} ${fmtMoney(t.fill)}${warn.length?` · <em class="warn">${esc(warn.join(' · '))}</em>`:''}</small></span>
  <span class="s-crate"><small>상자</small>${o.buyCrate?fmtMoney(c.crateCost):'<span class="muted">보유</span>'}</span>
- <span class="s-per"><small>호의 1당</small>${fmtMoney(c.perFavor)}</span></summary>
+ <span class="s-per"><small>호의 1당</small>${fmtMoney(c.perFavor)}</span>${buy}</summary>
  <table class="bundle-table"><thead><tr><th>넣을 묶음</th><th>경매장 완성품</th><th>직접 제작</th><th>호의 1당</th></tr></thead><tbody>${c.bundles.map(b=>`<tr class="${b===t?'is-top':''}"><td><a href="https://wow.kraplo.com/item?item_id=${b.id}" target="_blank" rel="noopener">${esc(b.name)} × ${b.qty} ↗</a><small>매물 ${b.stock.toLocaleString()}개${b.craftable.length&&!b.craft?` · ${esc([...new Set(b.craftable)].join('·'))} 체크 시 제작 비교`:''}</small></td><td class="${b.use==='ah'?'pick':''}">${fmtMoney(b.ahTotal)}</td><td class="${b.use==='craft'?'pick':''}">${b.craft?fmtMoney(b.craftTotal)+`<small>${craftLine(b.craft)}</small>`:'<span class="muted">—</span>'}</td><td>${fmtMoney(b.perFavor)}</td></tr>`).join('')}</tbody></table>
  <p class="mini">상자 경매장 최저가 ${c.cratePrice!=null?fmtMoney(c.cratePrice):'—'} · 매물 ${c.crateStock}개 · <a href="https://wow.kraplo.com/item?item_id=${c.id}" target="_blank" rel="noopener">상자 시세 ↗</a></p></details>`;
 }
