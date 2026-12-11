@@ -1,4 +1,4 @@
-import json, sys, time, urllib.request
+import json, sys, time, urllib.request, urllib.error
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -35,9 +35,25 @@ def update(item_id):
         return item_id, None, str(e)
 
 
+def probe(item_id):
+    try:
+        req = urllib.request.Request(URL.format(item_id), headers={'User-Agent': 'Mozilla/5.0'})
+        res = urllib.request.urlopen(req, timeout=20)
+        return res.status, ''
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()[:200].decode('utf-8', 'replace')
+    except Exception as e:
+        return None, str(e)
+
+
 def main():
     data = json.loads(DATA.read_text(encoding='utf-8'))
     ids = [int(i) for i in data['items']] + [c['id'] for c in data['crates']]
+    status, detail = probe(ids[0])
+    print('kraplo 응답:', status, detail[:120], flush=True)
+    if status != 200:
+        print('Kraplo에 접속할 수 없어 갱신을 건너뜁니다.')
+        return 1
     failed = []
     newest = 0
     with ThreadPoolExecutor(max_workers=1) as pool:
