@@ -161,7 +161,7 @@ function renderRaidTabs() {
 
 function renderBosses() {
   const list = bossesOf(S.raid);
-  $('bossList').innerHTML = list.map((b, i) => `<li class="boss-item${b.id === S.boss ? ' is-on' : ''}" data-boss="${b.id}"><button class="pick" type="button" data-pick="${b.id}"><span class="num">${i + 1}</span><span>${esc(b.name)}</span></button><span class="mini edit-only"><button type="button" data-rename="${b.id}" title="이름 바꾸기">✎</button><button type="button" data-delboss="${b.id}" title="삭제">✕</button></span></li>`).join('');
+  $('bossList').innerHTML = list.map((b, i) => `<li class="boss-item${b.id === S.boss ? ' is-on' : ''}" data-boss="${b.id}"${editing() ? ' draggable="true"' : ''}><button class="pick" type="button" data-pick="${b.id}"><span class="num">${i + 1}</span><span>${esc(b.name)}</span></button><span class="mini edit-only"><button type="button" data-move="${b.id}" data-dir="-1" title="위로"${i === 0 ? ' disabled' : ''}>▲</button><button type="button" data-move="${b.id}" data-dir="1" title="아래로"${i === list.length - 1 ? ' disabled' : ''}>▼</button><button type="button" data-rename="${b.id}" title="이름 바꾸기">✎</button><button type="button" data-delboss="${b.id}" title="삭제">✕</button></span></li>`).join('');
   $('bossHint').textContent = list.length ? '' : (editing() ? '＋를 눌러 보스를 추가하세요.' : '아직 등록된 보스가 없어요.');
 }
 
@@ -431,14 +431,40 @@ function boardsFor(bossId) {
   return new Promise(res => { const u = S.store.sub(`boards/${bossId}`, v => { setTimeout(() => u && u()); res(v || {}); }); });
 }
 
+async function reorderBosses(ids) {
+  const patch = {};
+  ids.forEach((id, i) => { patch[`${id}/order`] = i; if (S.raids?.[S.raid]?.bosses?.[id]) S.raids[S.raid].bosses[id].order = i; });
+  renderBosses();
+  await write(() => S.store.update(`raids/${S.raid}/bosses`, patch));
+}
+
 function bind() {
   $('raidTabs').addEventListener('click', e => { const r = e.target.closest('[data-raid]')?.dataset.raid; if (r) selectBoard(r, undefined, undefined, 'raid'); });
   $('bossList').addEventListener('click', async e => {
     const pick = e.target.closest('[data-pick]')?.dataset.pick, ren = e.target.closest('[data-rename]')?.dataset.rename, del = e.target.closest('[data-delboss]')?.dataset.delboss;
+    const mv = e.target.closest('[data-move]');
+    if (mv) { const ids = bossesOf(S.raid).map(b => b.id), i = ids.indexOf(mv.dataset.move), k = i + Number(mv.dataset.dir); if (k >= 0 && k < ids.length) { [ids[i], ids[k]] = [ids[k], ids[i]]; await reorderBosses(ids); } return; }
     if (pick) selectBoard(S.raid, pick, undefined, true);
     if (ren) { const b = bossesOf(S.raid).find(x => x.id === ren); const n = await ask({ title: '보스 이름 바꾸기', value: b.name, ok: '저장' }); if (n) await write(() => S.store.set(`raids/${S.raid}/bosses/${ren}/name`, n.slice(0, 30))); }
     if (del) { const b = bossesOf(S.raid).find(x => x.id === del); const ok = await ask({ title: `${b.name} 삭제`, text: '이 보스의 모든 페이즈와 작전이 지워집니다. 되돌릴 수 없어요.', input: false, ok: '삭제' }); if (ok) { await write(async () => { await S.store.remove(`raids/${S.raid}/bosses/${del}`); await S.store.remove(`boards/${del}`); }, '삭제했습니다.'); if (S.boss === del) selectBoard(S.raid); } }
   });
+  let dragBoss = null;
+  $('bossList').addEventListener('dragstart', e => { const li = e.target.closest('[data-boss]'); if (!li || !editing()) return; dragBoss = li.dataset.boss; li.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragBoss); });
+  $('bossList').addEventListener('dragover', e => {
+    if (!dragBoss) return; e.preventDefault();
+    const li = e.target.closest('[data-boss]'); document.querySelectorAll('.boss-item.drop-before,.boss-item.drop-after').forEach(n => n.classList.remove('drop-before', 'drop-after'));
+    if (!li || li.dataset.boss === dragBoss) return;
+    const r = li.getBoundingClientRect(); li.classList.add(e.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after');
+  });
+  $('bossList').addEventListener('drop', async e => {
+    if (!dragBoss) return; e.preventDefault();
+    const li = e.target.closest('[data-boss]'), from = dragBoss; dragBoss = null;
+    if (!li || li.dataset.boss === from) { renderBosses(); return; }
+    const after = li.classList.contains('drop-after'), ids = bossesOf(S.raid).map(b => b.id).filter(id => id !== from);
+    ids.splice(ids.indexOf(li.dataset.boss) + (after ? 1 : 0), 0, from);
+    await reorderBosses(ids);
+  });
+  $('bossList').addEventListener('dragend', () => { dragBoss = null; renderBosses(); });
   $('addBoss').addEventListener('click', async () => {
     const n = await ask({ title: '보스 추가', text: `${RAIDS.find(r => r.id === S.raid).name}에 추가할 보스 이름`, ok: '추가' });
     if (!n) return;
