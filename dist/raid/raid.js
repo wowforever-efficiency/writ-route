@@ -220,10 +220,29 @@ function renderPalette() {
   let roster = '';
   for (const [k, r, s] of SPECS) { const c = CLASSES[k]; roster += `<button type="button" class="pal" data-add='${JSON.stringify({ k: 'tok', cls: k, role: r, spec: s })}' title="${s} · ${c.n} ${ROLES[r].n}">${tok(c.c, r)}<small>${s}</small></button>`; }
   $('palRoster').innerHTML = roster;
+  $('teamSpec').innerHTML = SPECS.map(([, , s], i) => `<option value="${i}">${s}</option>`).join('');
+  renderTeam();
   $('palRoles').innerHTML = Object.entries(ROLES).map(([k, r]) => `<button type="button" class="pal" data-add='${JSON.stringify({ k: 'tok', role: k })}' title="${r.n}">${tok(r.c, k)}<small>${r.s}</small></button>`).join('');
   $('palEnemies').innerHTML = `<button type="button" class="pal" data-add='{"k":"boss","label":"보스"}' title="보스"><svg viewBox="-46 -46 92 92">${bossBody()}</svg><small>보스</small></button><button type="button" class="pal" data-add='{"k":"add"}' title="쫄"><svg viewBox="-22 -22 44 44">${addBody()}</svg><small>쫄</small></button>`;
   $('palMarks').innerHTML = MARKS.map(m => `<button type="button" class="pal" data-add='{"k":"mark","mark":"${m.id}"}' title="${m.n}"><svg viewBox="-22 -22 44 44">${markShape(m.id, m.c, 19)}</svg><small>${m.n}</small></button>`).join('');
   $('drawColors').innerHTML = DRAW_COLORS.map(c => `<button type="button" class="swatch${c === S.color ? ' is-on' : ''}" data-color="${c}" style="background:${c}" title="그리기 색"></button>`).join('');
+}
+
+function teamList() {
+  return Object.entries(S.raids?._roster || {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.order || 0) - (b.order || 0));
+}
+function renderTeam() {
+  const tok = (color, role) => `<svg viewBox="-30 -30 60 60">${tokenBody(color, role)}</svg>`;
+  const list = teamList();
+  $('palTeam').innerHTML = list.map(m => { const c = CLASSES[m.cls] || { c: '#888', n: '' }; return `<button type="button" class="pal member" data-add='${JSON.stringify({ k: 'tok', cls: m.cls, role: m.role, spec: m.spec, label: m.name }).replace(/'/g, '&#39;')}' title="${esc(m.name)} · ${esc(m.spec)}">${tok(c.c, m.role)}<small>${esc(m.name)}</small><span class="spec">${esc(m.spec)}</span><span class="del" data-delmember="${m.id}" title="공대원 삭제">✕</span></button>`; }).join('');
+  $('teamEmpty').hidden = list.length > 0;
+  setPalTab(S.palTab || (list.length ? 'team' : 'all'), true);
+}
+function setPalTab(t, keep) {
+  if (!keep) { S.palTab = t; try { localStorage.setItem('raid-pal-tab', t); } catch {} }
+  const cur = S.palTab || t;
+  document.querySelectorAll('[data-ptab]').forEach(b => { b.classList.toggle('is-on', b.dataset.ptab === cur); b.setAttribute('aria-selected', b.dataset.ptab === cur); });
+  $('palTeamWrap').hidden = cur !== 'team'; $('palRoster').hidden = cur !== 'all';
 }
 
 function renderDefs() {
@@ -236,7 +255,16 @@ function renderDefs() {
   $('grid').innerHTML = g;
 }
 
-function renderAll() { renderRaidTabs(); renderBosses(); renderPhases(); renderBoard(); }
+function renderMemo() {
+  const boss = curBoss();
+  $('memo').hidden = !boss || (!editing() && !S.memo);
+  $('memoBoss').textContent = boss ? `· ${boss.name}` : '';
+  $('memoView').textContent = S.memo || '';
+  const ta = $('memoText');
+  if (document.activeElement !== ta) ta.value = S.memo || '';
+}
+
+function renderAll() { renderRaidTabs(); renderBosses(); renderPhases(); renderBoard(); renderMemo(); }
 
 function setHash() {
   const h = [S.raid, S.boss, S.phase].filter(Boolean).join('/');
@@ -253,6 +281,13 @@ function selectBoard(raid, boss, phase, fromUser) {
   S.phase = ph.find(p => p.id === phase)?.id || ph[0]?.id || null;
   S.sel = null; S.undo = []; S.redo = [];
   if (S.unsubBoard) { S.unsubBoard(); S.unsubBoard = null; }
+  if (S.unsubMemo && S.memoBoss !== S.boss) { S.unsubMemo(); S.unsubMemo = null; }
+  if (S.boss && S.memoBoss !== S.boss) {
+    const mb = S.boss; S.memoBoss = mb; S.memo = '';
+    clearTimeout(S.memoT); $('memoState').textContent = '';
+    S.unsubMemo = S.store.sub(`boards/${mb}/memo`, v => { if (S.memoBoss !== mb) return; S.memo = v || ''; renderMemo(); });
+  }
+  if (!S.boss) { S.memoBoss = null; S.memo = ''; }
   S.board = { items: {} };
   if (S.boss && S.phase) {
     const path = bp();
@@ -465,6 +500,29 @@ function bind() {
     await reorderBosses(ids);
   });
   $('bossList').addEventListener('dragend', () => { dragBoss = null; renderBosses(); });
+  document.querySelector('.pal-tabs').addEventListener('click', e => { const t = e.target.closest('[data-ptab]')?.dataset.ptab; if (t) setPalTab(t); });
+  $('teamAdd').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('teamName').value.trim(); if (!name) { $('teamName').focus(); return; }
+    const [cls, role, spec] = SPECS[Number($('teamSpec').value)] || SPECS[0];
+    const list = teamList(), id = S.store.id();
+    await write(() => S.store.set(`raids/_roster/${id}`, { name: name.slice(0, 12), cls, role, spec, order: (list[list.length - 1]?.order || 0) + 1 }));
+    $('teamName').value = ''; $('teamName').focus();
+  });
+  $('palTeam').addEventListener('pointerdown', e => { if (e.target.closest('[data-delmember]')) e.stopPropagation(); }, true);
+  $('palTeam').addEventListener('click', async e => {
+    const id = e.target.closest('[data-delmember]')?.dataset.delmember; if (!id) return;
+    e.stopPropagation();
+    const m = teamList().find(x => x.id === id);
+    const ok = await ask({ title: `${m?.name || '공대원'} 삭제`, text: '우리 공대 목록에서만 빠지고, 판에 이미 놓은 토큰은 그대로 남아요.', input: false, ok: '삭제' });
+    if (ok) await write(() => S.store.remove(`raids/_roster/${id}`));
+  });
+  $('memoToggle').onclick = () => { const m = $('memo'), c = m.classList.toggle('collapsed'); $('memoToggle').setAttribute('aria-expanded', !c); try { localStorage.setItem('raid-memo-collapsed', c ? '1' : ''); } catch {} };
+  $('memoText').addEventListener('input', () => {
+    const mb = S.boss, v = $('memoText').value.slice(0, 5000); S.memo = v; $('memoView').textContent = v;
+    $('memoState').textContent = '저장 중…'; clearTimeout(S.memoT);
+    S.memoT = setTimeout(async () => { await write(() => S.store.set(`boards/${mb}/memo`, v || null)); if (S.memoBoss === mb) $('memoState').textContent = '저장됨'; }, 700);
+  });
   $('addBoss').addEventListener('click', async () => {
     const n = await ask({ title: '보스 추가', text: `${RAIDS.find(r => r.id === S.raid).name}에 추가할 보스 이름`, ok: '추가' });
     if (!n) return;
@@ -593,6 +651,7 @@ async function main() {
   const right = document.querySelector('.top-right');
   right.insertAdjacentHTML('afterbegin', '<label class="mode-chip" id="followWrap" title="공대장이 보고 있는 보스·페이즈로 자동 이동"><input type="checkbox" id="followBox" checked> 공대장 화면 따라가기</label>');
   $('followBox').onchange = e => setFollow(e.target.checked);
+  try { S.palTab = localStorage.getItem('raid-pal-tab') || null; if (localStorage.getItem('raid-memo-collapsed')) { $('memo').classList.add('collapsed'); $('memoToggle').setAttribute('aria-expanded', 'false'); } } catch {}
   S.store = await createStore();
   const chip = $('modeChip');
   if (S.store.mode === 'test') { chip.textContent = '테스트 모드 · 이 브라우저에만 저장'; chip.classList.add('is-test'); $('syncNote').textContent = '실시간 저장소가 아직 연결되지 않아, 이 브라우저(같은 브라우저의 다른 탭)에만 반영됩니다.'; }
@@ -602,10 +661,10 @@ async function main() {
   let first = true;
   S.store.sub('raids', v => {
     S.raids = v || {};
-    if (first) { first = false; selectBoard(RAIDS.some(r => r.id === hr) ? hr : RAIDS[0].id, hb, hp); return; }
+    if (first) { first = false; renderTeam(); selectBoard(RAIDS.some(r => r.id === hr) ? hr : RAIDS[0].id, hb, hp); return; }
     if (S.boss && !curBoss()) { selectBoard(S.raid); return; }
     if (S.boss && !phasesOf(curBoss()).some(p => p.id === S.phase)) { selectBoard(S.raid, S.boss); return; }
-    renderAll();
+    renderAll(); renderTeam();
   });
   if (S.store.mode === 'live') S.store.sub('live', v => { S.live = v; if (v && S.follow && !editing() && (v.raid !== S.raid || v.boss !== S.boss || v.phase !== S.phase)) selectBoard(v.raid, v.boss, v.phase); });
   if (S.store.isEditor()) setEditing(true);

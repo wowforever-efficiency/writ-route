@@ -61,6 +61,10 @@
       </svg>
       <div class="empty" id="emptyNote"></div>
     </div>
+    <section class="memo" id="memo" hidden>
+      <div class="memo-head"><button type="button" class="memo-toggle" id="memoToggle" aria-expanded="true">📝 <b>공략 메모</b> <span id="memoBoss"></span><i>▾</i></button><span class="memo-state" id="memoState"></span></div>
+      <div class="memo-body" id="memoBody"><textarea id="memoText" class="edit-only" placeholder="이 보스의 공략, 담당, 주의할 점을 적어두세요. 모두에게 그대로 보입니다."></textarea><div id="memoView" class="memo-view"></div></div>
+    </section>
     <div class="save-bar">
       <span id="syncNote" class="sync"></span>
       <div class="save-actions">
@@ -71,7 +75,15 @@
     </div>
   </main>
   <aside class="palette edit-only" id="palette">
-    <section><h3>공대원 <small>직업색 · 역할</small></h3><div class="pal-grid" id="palRoster"></div></section>
+    <section>
+      <div class="pal-tabs" role="tablist"><button type="button" class="pal-tab" data-ptab="team" role="tab">우리 공대</button><button type="button" class="pal-tab" data-ptab="all" role="tab">전체 직업</button></div>
+      <div id="palTeamWrap">
+        <div class="pal-grid" id="palTeam"></div>
+        <p class="hint" id="teamEmpty">아래에서 공대원을 추가하면 이름표가 붙은 토큰으로 바로 쓸 수 있어요.</p>
+        <form class="team-add" id="teamAdd" autocomplete="off"><input type="text" id="teamName" maxlength="12" placeholder="공대원 이름"><select id="teamSpec" aria-label="특성"></select><button class="btn" type="submit">추가</button></form>
+      </div>
+      <div class="pal-grid" id="palRoster" hidden></div>
+    </section>
     <section><h3>역할만</h3><div class="pal-grid" id="palRoles"></div></section>
     <section><h3>적</h3><div class="pal-grid" id="palEnemies"></div></section>
     <section><h3>공격대 징표</h3><div class="pal-grid" id="palMarks"></div></section>

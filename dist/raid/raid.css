@@ -114,3 +114,30 @@ body.editing .boss-item[draggable=true]{cursor:grab}
 .boss-item.dragging{opacity:.45}
 .boss-item.drop-before{box-shadow:inset 0 3px 0 var(--gold)}
 .boss-item.drop-after{box-shadow:inset 0 -3px 0 var(--gold)}
+.pal-tabs{display:flex;gap:4px;margin-bottom:10px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:3px}
+.pal-tab{flex:1;background:none;border:0;border-radius:6px;padding:6px 4px;font:700 13px 'Noto Serif KR',serif;color:var(--muted)}
+.pal-tab.is-on{background:var(--soft);color:var(--gold2)}
+.pal.member{position:relative}
+.pal.member small{font-weight:700;color:var(--ink);max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.pal.member .spec{font-size:8px;color:var(--muted);font-weight:400}
+.pal.member .del{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);background:var(--panel2);color:var(--red);font-size:10px;line-height:1;padding:0;display:none}
+.pal.member:hover .del{display:block}
+.team-add{display:flex;gap:5px;margin-top:10px}
+.team-add input,.team-add select{background:#FFFDF9;border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:6px 7px;font:inherit;font-size:12px}
+.team-add input{flex:1;min-width:0}
+.team-add select{width:76px}
+.team-add .btn{padding:6px 10px}
+.memo{margin-top:8px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;flex:none}
+.memo-head{display:flex;align-items:center;justify-content:space-between;padding:0 12px}
+.memo-toggle{background:none;border:0;padding:8px 0;display:flex;align-items:center;gap:6px;color:var(--gold2);font-size:13px}
+.memo-toggle span{color:var(--muted);font-size:12px}
+.memo-toggle i{font-style:normal;color:var(--muted);transition:transform .15s}
+.memo.collapsed .memo-toggle i{transform:rotate(-90deg)}
+.memo.collapsed .memo-body{display:none}
+.memo-state{font-size:11px;color:var(--muted)}
+.memo-body{padding:0 12px 10px}
+.memo textarea{width:100%;height:130px;resize:vertical;background:#FFFDF9;border:1px solid var(--line);border-radius:7px;padding:9px 11px;font:inherit;font-size:13px;line-height:1.6;color:var(--ink)}
+.memo-view{white-space:pre-wrap;font-size:13px;line-height:1.7;max-height:180px;overflow-y:auto;color:var(--ink)}
+body.editing .memo-view{display:none}
+.memo-view:empty::before{content:'아직 적힌 공략이 없어요.';color:var(--muted)}
+[hidden]{display:none!important}
