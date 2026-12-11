@@ -4,7 +4,7 @@ const RAIDS = [{ id: 'underground', name: '지하심굴' }, { id: 'hyjal', name:
 const CLASSES = {
   warrior: { n: '전사', c: '#C69B6D', roles: ['tank', 'melee'] },
   paladin: { n: '성기사', c: '#F48CBA', roles: ['tank', 'heal', 'melee'] },
-  hunter: { n: '사냥꾼', c: '#AAD372', roles: ['ranged'] },
+  hunter: { n: '사냥꾼', c: '#AAD372', roles: ['ranged', 'melee'] },
   rogue: { n: '도적', c: '#FFF468', roles: ['melee'] },
   priest: { n: '사제', c: '#F2F2F2', roles: ['heal', 'ranged'] },
   shaman: { n: '주술사', c: '#0070DD', roles: ['heal', 'melee', 'ranged'] },
@@ -12,6 +12,16 @@ const CLASSES = {
   warlock: { n: '흑마법사', c: '#8788EE', roles: ['ranged'] },
   druid: { n: '드루이드', c: '#FF7C0A', roles: ['tank', 'heal', 'melee', 'ranged'] },
 };
+const SPECS = [
+  ['warrior', 'tank', '전탱'], ['warrior', 'melee', '전딜'],
+  ['paladin', 'tank', '보기'], ['paladin', 'heal', '신기'], ['paladin', 'melee', '징기'],
+  ['hunter', 'ranged', '격냥'], ['hunter', 'ranged', '야냥'], ['hunter', 'melee', '생냥'],
+  ['rogue', 'melee', '도적'],
+  ['priest', 'heal', '힐사'], ['priest', 'ranged', '암사'],
+  ['shaman', 'heal', '복술'], ['shaman', 'melee', '고술'], ['shaman', 'ranged', '정술'],
+  ['mage', 'ranged', '마법사'], ['warlock', 'ranged', '흑마'],
+  ['druid', 'tank', '야탱'], ['druid', 'melee', '야딜'], ['druid', 'heal', '회드'], ['druid', 'ranged', '조드'],
+];
 const ROLES = {
   tank: { n: '탱커', s: '탱', c: '#3567c9' },
   heal: { n: '힐러', s: '힐', c: '#2c9a47' },
@@ -208,7 +218,7 @@ function renderProps() {
 function renderPalette() {
   const tok = (color, role) => `<svg viewBox="-30 -30 60 60">${tokenBody(color, role)}</svg>`;
   let roster = '';
-  for (const [k, c] of Object.entries(CLASSES)) for (const r of c.roles) roster += `<button type="button" class="pal" data-add='${JSON.stringify({ k: 'tok', cls: k, role: r })}' title="${c.n} ${ROLES[r].n}">${tok(c.c, r)}<small>${c.n.slice(0, 3)} ${ROLES[r].s}</small></button>`;
+  for (const [k, r, s] of SPECS) { const c = CLASSES[k]; roster += `<button type="button" class="pal" data-add='${JSON.stringify({ k: 'tok', cls: k, role: r, spec: s })}' title="${s} · ${c.n} ${ROLES[r].n}">${tok(c.c, r)}<small>${s}</small></button>`; }
   $('palRoster').innerHTML = roster;
   $('palRoles').innerHTML = Object.entries(ROLES).map(([k, r]) => `<button type="button" class="pal" data-add='${JSON.stringify({ k: 'tok', role: k })}' title="${r.n}">${tok(r.c, k)}<small>${r.s}</small></button>`).join('');
   $('palEnemies').innerHTML = `<button type="button" class="pal" data-add='{"k":"boss","label":"보스"}' title="보스"><svg viewBox="-46 -46 92 92">${bossBody()}</svg><small>보스</small></button><button type="button" class="pal" data-add='{"k":"add"}' title="쫄"><svg viewBox="-22 -22 44 44">${addBody()}</svg><small>쫄</small></button>`;
