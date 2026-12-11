@@ -103,7 +103,9 @@ function itemSVG(it) {
   return body + (it.label ? `<text class="label" y="${labelY}">${esc(it.label)}</text>` : '');
 }
 const SCALE = 1.45;
-const ITEM_R = it => SCALE * (it.k === 'boss' ? 44 : it.k === 'tok' ? 30 : it.k === 'add' ? 22 : it.k === 'mark' ? 22 : 26);
+const tokPct = () => Math.max(40, Math.min(160, Number(S.board?.tokScale) || 100));
+const scaleOf = it => it.k === 'text' ? 1 : it.k === 'tok' ? tokPct() / 100 : SCALE;
+const ITEM_R = it => scaleOf(it) * (it.k === 'boss' ? 44 : it.k === 'tok' ? 30 : it.k === 'add' ? 22 : it.k === 'mark' ? 22 : 26);
 
 function shapeSVG(sh) {
   const c = esc(sh.color || '#fff');
@@ -178,12 +180,12 @@ function renderBoard() {
   let sh = '', it = '';
   for (const [id, v] of entries) {
     if (isShape(v)) sh += `<g class="item shape-item" data-id="${id}">${shapeSVG(v)}</g>`;
-    else it += `<g class="item" data-id="${id}" transform="translate(${Math.round(v.x)},${Math.round(v.y)}) scale(${v.k === 'text' ? 1 : SCALE})">${itemSVG(v)}</g>`;
+    else it += `<g class="item" data-id="${id}" transform="translate(${Math.round(v.x)},${Math.round(v.y)}) scale(${scaleOf(v)})">${itemSVG(v)}</g>`;
   }
   $('shapes').innerHTML = sh; $('items').innerHTML = it;
   const bg = $('bgImage');
   if (S.board?.bg) bg.setAttribute('href', S.board.bg); else bg.removeAttribute('href');
-  renderSelection(); syncTeam();
+  renderSelection(); syncTeam(); syncSize();
   const empty = !S.boss ? (bossesOf(S.raid).length ? '왼쪽에서 보스를 고르세요.' : (editing() ? '왼쪽의 ＋로 보스를 추가하세요.' : '공대장이 아직 작전을 그리지 않았어요.')) : '';
   $('emptyNote').textContent = empty;
 }
@@ -253,6 +255,12 @@ function setPalTab(t, keep) {
   const cur = S.palTab || t;
   document.querySelectorAll('[data-ptab]').forEach(b => { b.classList.toggle('is-on', b.dataset.ptab === cur); b.setAttribute('aria-selected', b.dataset.ptab === cur); });
   $('palTeamWrap').hidden = cur !== 'team'; $('palRoster').hidden = cur !== 'all';
+}
+
+function syncSize() {
+  const p = tokPct(), r = $('tokSize');
+  if (r && document.activeElement !== r) r.value = p;
+  if ($('tokSizeVal')) $('tokSizeVal').textContent = p + '%';
 }
 
 function renderDefs() {
@@ -572,6 +580,13 @@ function bind() {
     const t = e.target.closest('[data-tool]')?.dataset.tool, c = e.target.closest('[data-color]')?.dataset.color;
     if (t) setTool(t);
     if (c) { S.color = c; renderPalette(); }
+  });
+  let sizeT = null;
+  $('tokSize').addEventListener('input', e => {
+    if (!S.boss || !S.phase) return;
+    const v = Number(e.target.value), path = bp();
+    S.board.tokScale = v; renderBoard();
+    clearTimeout(sizeT); sizeT = setTimeout(() => write(() => S.store.set(`${path}/tokScale`, v === 100 ? null : v)), 250);
   });
   $('undoBtn').onclick = () => restore(S.undo, S.redo);
   $('redoBtn').onclick = () => restore(S.redo, S.undo);

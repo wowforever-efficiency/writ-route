@@ -143,3 +143,6 @@ body.editing .memo-view{display:none}
 [hidden]{display:none!important}
 .team-placed{margin:8px 2px 0}
 .team-placed:empty{display:none}
+.size-ctl{align-items:center;gap:7px;padding:3px 10px;font-size:11px;color:var(--muted)}
+.size-ctl input{width:90px;accent-color:var(--gold)}
+.size-ctl b{min-width:34px;text-align:right;color:var(--gold2);font-size:12px}
