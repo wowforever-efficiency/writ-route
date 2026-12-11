@@ -141,3 +141,5 @@ body.editing .boss-item[draggable=true]{cursor:grab}
 body.editing .memo-view{display:none}
 .memo-view:empty::before{content:'아직 적힌 공략이 없어요.';color:var(--muted)}
 [hidden]{display:none!important}
+.team-placed{margin:8px 2px 0}
+.team-placed:empty{display:none}

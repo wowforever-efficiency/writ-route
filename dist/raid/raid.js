@@ -183,7 +183,7 @@ function renderBoard() {
   $('shapes').innerHTML = sh; $('items').innerHTML = it;
   const bg = $('bgImage');
   if (S.board?.bg) bg.setAttribute('href', S.board.bg); else bg.removeAttribute('href');
-  renderSelection();
+  renderSelection(); syncTeam();
   const empty = !S.boss ? (bossesOf(S.raid).length ? '왼쪽에서 보스를 고르세요.' : (editing() ? '왼쪽의 ＋로 보스를 추가하세요.' : '공대장이 아직 작전을 그리지 않았어요.')) : '';
   $('emptyNote').textContent = empty;
 }
@@ -231,12 +231,22 @@ function renderPalette() {
 function teamList() {
   return Object.entries(S.raids?._roster || {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.order || 0) - (b.order || 0));
 }
+function placedMembers() {
+  const items = Object.values(S.board?.items || {}).filter(v => v.k === 'tok');
+  return new Set(teamList().filter(m => items.some(v => v.member ? v.member === m.id : v.label === m.name && v.spec === m.spec)).map(m => m.id));
+}
 function renderTeam() {
   const tok = (color, role) => `<svg viewBox="-30 -30 60 60">${tokenBody(color, role)}</svg>`;
-  const list = teamList();
-  $('palTeam').innerHTML = list.map(m => { const c = CLASSES[m.cls] || { c: '#888', n: '' }; return `<button type="button" class="pal member" data-add='${JSON.stringify({ k: 'tok', cls: m.cls, role: m.role, spec: m.spec, label: m.name }).replace(/'/g, '&#39;')}' title="${esc(m.name)} · ${esc(m.spec)}">${tok(c.c, m.role)}<small>${esc(m.name)}</small><span class="spec">${esc(m.spec)}</span><span class="del" data-delmember="${m.id}" title="공대원 삭제">✕</span></button>`; }).join('');
+  const list = teamList(), placed = placedMembers(), left = list.filter(m => !placed.has(m.id));
+  S.teamKey = list.map(m => m.id + (placed.has(m.id) ? '+' : '')).join(',');
+  $('palTeam').innerHTML = left.map(m => { const c = CLASSES[m.cls] || { c: '#888', n: '' }; return `<button type="button" class="pal member" data-add='${JSON.stringify({ k: 'tok', cls: m.cls, role: m.role, spec: m.spec, label: m.name, member: m.id }).replace(/'/g, '&#39;')}' title="${esc(m.name)} · ${esc(m.spec)}">${tok(c.c, m.role)}<small>${esc(m.name)}</small><span class="spec">${esc(m.spec)}</span><span class="del" data-delmember="${m.id}" title="공대원 삭제">✕</span></button>`; }).join('');
   $('teamEmpty').hidden = list.length > 0;
+  $('teamPlaced').textContent = !list.length ? '' : !left.length ? `공대원 ${list.length}명을 모두 배치했어요. 판에서 지우면 다시 여기로 돌아와요.` : placed.size ? `배치 ${placed.size}명 · 남은 공대원 ${left.length}명` : '';
   setPalTab(S.palTab || (list.length ? 'team' : 'all'), true);
+}
+function syncTeam() {
+  const placed = placedMembers(), key = teamList().map(m => m.id + (placed.has(m.id) ? '+' : '')).join(',');
+  if (key !== S.teamKey) renderTeam();
 }
 function setPalTab(t, keep) {
   if (!keep) { S.palTab = t; try { localStorage.setItem('raid-pal-tab', t); } catch {} }
