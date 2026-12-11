@@ -9,14 +9,14 @@ URL = 'https://wow.kraplo.com/item/history?item_id={}&house=110&days=1'
 
 
 def fetch(url):
-    for attempt in range(3):
+    for attempt in range(5):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
             return urllib.request.urlopen(req, timeout=25).read().decode('utf-8')
         except Exception:
-            if attempt == 2:
+            if attempt == 4:
                 raise
-            time.sleep(1.5)
+            time.sleep(2 * (attempt + 1))
 
 
 def latest(text):
@@ -28,6 +28,7 @@ def latest(text):
 
 
 def update(item_id):
+    time.sleep(0.25)
     try:
         return item_id, latest(fetch(URL.format(item_id))), None
     except Exception as e:
@@ -39,7 +40,7 @@ def main():
     ids = [int(i) for i in data['items']] + [c['id'] for c in data['crates']]
     failed = []
     newest = 0
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=1) as pool:
         for n, (item_id, result, error) in enumerate(pool.map(update, ids), 1):
             if error or result is None:
                 failed.append(item_id)
