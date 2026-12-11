@@ -59,7 +59,7 @@ jobs:
 
       - name: 파일 버전 표시
         if: github.event_name == 'push' || steps.save.outputs.changed == 'true'
-        run: sed -i "s/__V__/$(git rev-parse --short HEAD)/g" dist/index.html
+        run: sed -i "s/__V__/$(git rev-parse --short HEAD)/g" dist/index.html dist/raid/index.html dist/raid/raid.js
 
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name == 'push' || steps.save.outputs.changed == 'true'

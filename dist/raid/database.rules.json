@@ -1,0 +1,15 @@
+{
+  "rules": {
+    "config": { ".read": false, ".write": false },
+    "editors": {
+      ".read": false,
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.isString() && newData.val() === root.child('config/password').val()"
+      }
+    },
+    "raids": { ".read": true, ".write": "auth != null && root.child('editors').child(auth.uid).val() === root.child('config/password').val()" },
+    "boards": { ".read": true, ".write": "auth != null && root.child('editors').child(auth.uid).val() === root.child('config/password').val()" },
+    "live": { ".read": true, ".write": "auth != null && root.child('editors').child(auth.uid).val() === root.child('config/password').val()" }
+  }
+}

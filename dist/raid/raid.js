@@ -1,0 +1,579 @@
+import { createStore } from './store.js?v=__V__';
+
+const RAIDS = [{ id: 'underground', name: '지하심굴' }, { id: 'hyjal', name: '하이잘 정상' }];
+const CLASSES = {
+  warrior: { n: '전사', c: '#C69B6D', roles: ['tank', 'melee'] },
+  paladin: { n: '성기사', c: '#F48CBA', roles: ['tank', 'heal', 'melee'] },
+  hunter: { n: '사냥꾼', c: '#AAD372', roles: ['ranged'] },
+  rogue: { n: '도적', c: '#FFF468', roles: ['melee'] },
+  priest: { n: '사제', c: '#F2F2F2', roles: ['heal', 'ranged'] },
+  shaman: { n: '주술사', c: '#0070DD', roles: ['heal', 'melee', 'ranged'] },
+  mage: { n: '마법사', c: '#3FC7EB', roles: ['ranged'] },
+  warlock: { n: '흑마법사', c: '#8788EE', roles: ['ranged'] },
+  druid: { n: '드루이드', c: '#FF7C0A', roles: ['tank', 'heal', 'melee', 'ranged'] },
+};
+const ROLES = {
+  tank: { n: '탱커', s: '탱', c: '#3567c9' },
+  heal: { n: '힐러', s: '힐', c: '#2c9a47' },
+  melee: { n: '근접 딜러', s: '근딜', c: '#c23d33' },
+  ranged: { n: '원거리 딜러', s: '원딜', c: '#9b45c9' },
+};
+const MARKS = [
+  { id: 'star', n: '별', c: '#f3d33b' }, { id: 'circle', n: '동그라미', c: '#f08a24' },
+  { id: 'diamond', n: '다이아', c: '#c44fe0' }, { id: 'triangle', n: '세모', c: '#3fc24f' },
+  { id: 'moon', n: '달', c: '#c9d3dc' }, { id: 'square', n: '네모', c: '#2f8ff0' },
+  { id: 'cross', n: '엑스', c: '#e2392c' }, { id: 'skull', n: '해골', c: '#f4f1e6' },
+];
+const DRAW_COLORS = ['#f3d33b', '#e2392c', '#3fc24f', '#2f8ff0', '#ffffff', '#c44fe0', '#f08a24'];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const NS = 'http://www.w3.org/2000/svg';
+const clone = o => JSON.parse(JSON.stringify(o ?? null));
+
+const S = {
+  store: null, raids: {}, raid: RAIDS[0].id, boss: null, phase: null,
+  board: { items: {} }, unsubBoard: null, tool: 'select', color: DRAW_COLORS[0],
+  sel: null, drag: null, undo: [], redo: [], follow: true, live: null,
+};
+
+const ICON = {
+  tank: '<path d="M0-11L9-7.5V-1C9 5 5 9.5 0 11.5C-5 9.5-9 5-9-1V-7.5Z"/><path d="M0-7.5L5.5-5.3V-1C5.5 3 3.2 6 0 7.6Z" fill="#ffffff55" stroke="none"/>',
+  heal: '<path d="M-3.6-10H3.6V-3.6H10V3.6H3.6V10H-3.6V3.6H-10V-3.6H-3.6Z"/>',
+  melee: '<path d="M8.6-11.2L11.2-8.6L-0.6 3.2L-3.2 0.6Z"/><path d="M-7.6-0.2L0.2 7.6L-1.6 9.4L-9.4 1.6Z"/><path d="M-4.4 5.6L-8.8 10L-10.6 8.2L-6.2 3.8Z"/>',
+  ranged: '<path d="M-4-11C9-6 9 6-4 11" fill="none" stroke-width="2.8"/><path d="M-4-11V11" fill="none" stroke-width="1.3"/><path d="M-10 0H8.5" fill="none" stroke-width="2.2"/><path d="M11 0L4.5-4.2V4.2Z"/>',
+};
+
+function roleGlyph(role, scale = 1) {
+  return `<g transform="scale(${scale})" fill="#fff" stroke="#00000099" stroke-width="1.1" stroke-linejoin="round">${ICON[role] || ''}</g>`;
+}
+function tokenBody(color, role, r = 26) {
+  return `<circle r="${r}" fill="url(#gold)"/><circle r="${r - 3.5}" fill="#120d06"/><circle r="${r - 5}" fill="${color}"/><circle r="${r - 5}" fill="url(#shade)"/>${roleGlyph(role, (r - 6) / 14)}`;
+}
+function markShape(id, c, r = 17) {
+  const k = r / 17, o = 'stroke="#0009" stroke-width="2" stroke-linejoin="round"';
+  switch (id) {
+    case 'star': { const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = (i % 2 ? 7 : 17) * k; p.push(`${(Math.cos(a) * rr).toFixed(1)},${(Math.sin(a) * rr).toFixed(1)}`); } return `<polygon points="${p.join(' ')}" fill="${c}" ${o}/>`; }
+    case 'circle': return `<circle r="${14 * k}" fill="${c}" ${o}/>`;
+    case 'diamond': return `<polygon points="0,${-17 * k} ${12 * k},0 0,${17 * k} ${-12 * k},0" fill="${c}" ${o}/>`;
+    case 'triangle': return `<polygon points="0,${-16 * k} ${15 * k},${12 * k} ${-15 * k},${12 * k}" fill="${c}" ${o}/>`;
+    case 'moon': return `<path d="M${5 * k},${-15 * k}A${15.5 * k},${15.5 * k} 0 1 0 ${5 * k},${15 * k}A${12 * k},${12 * k} 0 0 1 ${5 * k},${-15 * k}Z" fill="${c}" ${o}/>`;
+    case 'square': return `<rect x="${-13 * k}" y="${-13 * k}" width="${26 * k}" height="${26 * k}" fill="${c}" ${o}/>`;
+    case 'cross': return `<path d="M${-13 * k},${-9 * k}L${-9 * k},${-13 * k}L0,${-4 * k}L${9 * k},${-13 * k}L${13 * k},${-9 * k}L${4 * k},0L${13 * k},${9 * k}L${9 * k},${13 * k}L0,${4 * k}L${-9 * k},${13 * k}L${-13 * k},${9 * k}L${-4 * k},0Z" fill="${c}" ${o}/>`;
+    case 'skull': return `<path d="M0,${-15 * k}C${10 * k},${-15 * k} ${14 * k},${-8 * k} ${13 * k},${-1 * k}C${12 * k},${5 * k} ${8 * k},${6 * k} ${7 * k},${11 * k}H${-7 * k}C${-8 * k},${6 * k} ${-12 * k},${5 * k} ${-13 * k},${-1 * k}C${-14 * k},${-8 * k} ${-10 * k},${-15 * k} 0,${-15 * k}Z" fill="${c}" ${o}/><circle cx="${-5 * k}" cy="${-1 * k}" r="${3.6 * k}" fill="#111"/><circle cx="${5 * k}" cy="${-1 * k}" r="${3.6 * k}" fill="#111"/><path d="M${-3 * k},${11 * k}V${15 * k}M0,${11 * k}V${15 * k}M${3 * k},${11 * k}V${15 * k}" stroke="${c}" stroke-width="${2 * k}"/>`;
+  }
+  return '';
+}
+function bossBody(r = 40) {
+  const k = r / 40;
+  return `<circle r="${r}" fill="url(#gold)"/><circle r="${r - 4}" fill="#1a0806"/><circle r="${r - 6}" fill="#7e1d16"/><circle r="${r - 6}" fill="url(#shade)"/>
+  <g transform="scale(${k})" stroke="#000a" stroke-width="1.5" stroke-linejoin="round">
+  <path d="M-13-10C-21-15-23-23-19-29C-17-21-13-17-8-15Z M13-10C21-15 23-23 19-29C17-21 13-17 8-15Z" fill="#e8dcc0"/>
+  <path d="M0-19C12-19 17-10 16-2C15 6 10 8 9 14H-9C-10 8-15 6-16-2C-17-10-12-19 0-19Z" fill="#f1e8d2"/>
+  <path d="M-6.5-4L-2-1.5L-4 3L-9 1Z M6.5-4L2-1.5L4 3L9 1Z" fill="#c4271c"/>
+  <path d="M-5 14V19M0 14V19M5 14V19" stroke="#f1e8d2" stroke-width="2.4"/></g>`;
+}
+function addBody(r = 19) {
+  const k = r / 19;
+  return `<circle r="${r}" fill="#6b6255"/><circle r="${r - 2.5}" fill="#120d06"/><circle r="${r - 4}" fill="#8a4a1c"/><circle r="${r - 4}" fill="url(#shade)"/>
+  <g transform="scale(${k})" stroke="#fff" stroke-width="2.4" stroke-linecap="round" fill="none"><path d="M-7-6L-2 7M-1-8L3 6M5-7L8 4"/></g>`;
+}
+
+function itemSVG(it) {
+  let body = '', labelY = 0;
+  if (it.k === 'tok') {
+    const c = it.cls && CLASSES[it.cls] ? CLASSES[it.cls].c : ROLES[it.role]?.c || '#888';
+    body = tokenBody(c, it.role); labelY = 44;
+  } else if (it.k === 'boss') { body = bossBody(); labelY = 60; }
+  else if (it.k === 'add') { body = addBody(); labelY = 36; }
+  else if (it.k === 'mark') { body = markShape(it.mark, MARKS.find(m => m.id === it.mark)?.c || '#fff', 19); labelY = 36; }
+  else if (it.k === 'text') {
+    return `<text class="label free" x="0" y="0" style="font-size:${it.size || 26}px;fill:${esc(it.color || '#fff')}" dominant-baseline="middle">${esc(it.label)}</text><rect class="hitbox" x="${-(String(it.label || '').length * (it.size || 26) * 0.55)}" y="${-(it.size || 26) * 0.7}" width="${String(it.label || '').length * (it.size || 26) * 1.1}" height="${(it.size || 26) * 1.4}" fill="transparent"/>`;
+  }
+  return body + (it.label ? `<text class="label" y="${labelY}">${esc(it.label)}</text>` : '');
+}
+const SCALE = 1.45;
+const ITEM_R = it => SCALE * (it.k === 'boss' ? 44 : it.k === 'tok' ? 30 : it.k === 'add' ? 22 : it.k === 'mark' ? 22 : 26);
+
+function shapeSVG(sh) {
+  const c = esc(sh.color || '#fff');
+  if (sh.k === 'circle') return `<circle class="shape" cx="${sh.x}" cy="${sh.y}" r="${sh.r}" stroke="${c}" stroke-width="4" fill="${c}" fill-opacity=".16"/><circle class="shape-hit" cx="${sh.x}" cy="${sh.y}" r="${sh.r}"/>`;
+  const pts = sh.pts || [];
+  if (pts.length < 2) return '';
+  const d = 'M' + pts.map(p => p.map(n => Math.round(n)).join(',')).join('L');
+  let head = '';
+  if (sh.k === 'arrow') {
+    const [a, b] = [pts[pts.length - 2], pts[pts.length - 1]], ang = Math.atan2(b[1] - a[1], b[0] - a[0]), L = 22;
+    const p1 = [b[0] - L * Math.cos(ang - 0.45), b[1] - L * Math.sin(ang - 0.45)], p2 = [b[0] - L * Math.cos(ang + 0.45), b[1] - L * Math.sin(ang + 0.45)];
+    head = `<polygon points="${b.join(',')} ${p1.map(Math.round).join(',')} ${p2.map(Math.round).join(',')}" fill="${c}" stroke="#0008" stroke-width="1"/>`;
+  }
+  const w = sh.k === 'pen' ? 4 : 6, dash = sh.k === 'line' ? '' : '';
+  return `<path class="shape" d="${d}" stroke="#0007" stroke-width="${w + 3}"/><path class="shape" d="${d}" stroke="${c}" stroke-width="${w}" ${dash}/>${head}<path class="shape-hit" d="${d}"/>`;
+}
+
+const isShape = it => ['arrow', 'line', 'circle', 'pen'].includes(it.k);
+const bp = () => `boards/${S.boss}/${S.phase}`;
+const editing = () => document.body.classList.contains('editing');
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200); }
+
+function ask({ title, text = '', value = '', input = true, ok = '확인', type = 'text', danger = false }) {
+  return new Promise(res => {
+    const d = $('dlg'), inp = $('dlgInput');
+    $('dlgTitle').textContent = title; $('dlgText').textContent = text;
+    inp.hidden = !input; inp.type = type; inp.value = value; $('dlgOk').textContent = ok;
+    $('dlgOk').classList.toggle('danger', danger);
+    d.returnValue = '';
+    d.onclose = () => res(d.returnValue === 'ok' ? (input ? inp.value.trim() : true) : null);
+    d.showModal(); if (input) { inp.focus(); inp.select(); }
+  });
+}
+
+async function write(fn, okMsg) {
+  try { await fn(); if (okMsg) toast(okMsg); }
+  catch (e) { console.error(e); toast('저장하지 못했습니다. 편집 권한을 확인하세요.'); if (S.store.mode === 'live') { S.store.logout(); setEditing(false); } }
+}
+
+function bossesOf(rid) {
+  const b = S.raids?.[rid]?.bosses || {};
+  return Object.entries(b).map(([id, v]) => ({ id, ...v })).sort((a, c) => (a.order || 0) - (c.order || 0));
+}
+function phasesOf(boss) {
+  const p = boss?.phases || {};
+  return Object.entries(p).map(([id, v]) => ({ id, ...v })).sort((a, c) => (a.order || 0) - (c.order || 0));
+}
+const curBoss = () => bossesOf(S.raid).find(b => b.id === S.boss);
+
+function renderRaidTabs() {
+  $('raidTabs').innerHTML = RAIDS.map(r => `<button class="raid-tab${r.id === S.raid ? ' is-on' : ''}" data-raid="${r.id}" type="button">${esc(S.raids?.[r.id]?.name || r.name)}</button>`).join('');
+  $('raidTitle').textContent = S.raids?.[S.raid]?.name || RAIDS.find(r => r.id === S.raid).name;
+}
+
+function renderBosses() {
+  const list = bossesOf(S.raid);
+  $('bossList').innerHTML = list.map((b, i) => `<li class="boss-item${b.id === S.boss ? ' is-on' : ''}" data-boss="${b.id}"><button class="pick" type="button" data-pick="${b.id}"><span class="num">${i + 1}</span><span>${esc(b.name)}</span></button><span class="mini edit-only"><button type="button" data-rename="${b.id}" title="이름 바꾸기">✎</button><button type="button" data-delboss="${b.id}" title="삭제">✕</button></span></li>`).join('');
+  $('bossHint').textContent = list.length ? '' : (editing() ? '＋를 눌러 보스를 추가하세요.' : '아직 등록된 보스가 없어요.');
+}
+
+function renderPhases() {
+  const boss = curBoss();
+  $('bossTitle').textContent = boss ? boss.name : (bossesOf(S.raid).length ? '보스를 고르세요' : '보스가 없습니다');
+  const ph = phasesOf(boss);
+  $('phaseTabs').innerHTML = boss ? ph.map(p => `<button class="phase-tab${p.id === S.phase ? ' is-on' : ''}" data-phase="${p.id}" type="button" title="${editing() ? '두 번 눌러 이름 바꾸기' : ''}">${esc(p.name)}${editing() && ph.length > 1 ? `<span class="x" data-delphase="${p.id}" title="페이즈 삭제">✕</span>` : ''}</button>`).join('') + (editing() ? '<button class="phase-tab phase-add" id="addPhase" type="button">＋ 페이즈</button>' : '') : '';
+}
+
+function renderBoard() {
+  const items = S.board?.items || {};
+  const entries = Object.entries(items).sort((a, b) => (a[1].z || 0) - (b[1].z || 0));
+  let sh = '', it = '';
+  for (const [id, v] of entries) {
+    if (isShape(v)) sh += `<g class="item shape-item" data-id="${id}">${shapeSVG(v)}</g>`;
+    else it += `<g class="item" data-id="${id}" transform="translate(${Math.round(v.x)},${Math.round(v.y)}) scale(${v.k === 'text' ? 1 : SCALE})">${itemSVG(v)}</g>`;
+  }
+  $('shapes').innerHTML = sh; $('items').innerHTML = it;
+  const bg = $('bgImage');
+  if (S.board?.bg) bg.setAttribute('href', S.board.bg); else bg.removeAttribute('href');
+  renderSelection();
+  const empty = !S.boss ? (bossesOf(S.raid).length ? '왼쪽에서 보스를 고르세요.' : (editing() ? '왼쪽의 ＋로 보스를 추가하세요.' : '공대장이 아직 작전을 그리지 않았어요.')) : '';
+  $('emptyNote').textContent = empty;
+}
+
+function renderSelection() {
+  const ov = $('overlay');
+  [...ov.querySelectorAll('.sel')].forEach(n => n.remove());
+  const v = S.sel && S.board?.items?.[S.sel];
+  if (!v || !editing()) { renderProps(); return; }
+  let s = '';
+  if (v.k === 'circle') s = `<circle class="sel-ring sel" cx="${v.x}" cy="${v.y}" r="${v.r + 6}"/><circle class="sel handle" data-handle="r" cx="${v.x + v.r}" cy="${v.y}" r="9" fill="#e7c873" stroke="#000" stroke-width="2" style="cursor:ew-resize"/>`;
+  else if (isShape(v)) { const xs = v.pts.map(p => p[0]), ys = v.pts.map(p => p[1]); const x = Math.min(...xs) - 10, y = Math.min(...ys) - 10; s = `<rect class="sel-ring sel" x="${x}" y="${y}" width="${Math.max(...xs) - x + 10}" height="${Math.max(...ys) - y + 10}" rx="6"/>`; }
+  else s = `<circle class="sel-ring sel" cx="${v.x}" cy="${v.y}" r="${v.k === 'text' ? 0 : ITEM_R(v) + 5}"/>`;
+  ov.insertAdjacentHTML('beforeend', s);
+  renderProps();
+}
+
+function renderProps() {
+  const el = $('props'), v = S.sel && S.board?.items?.[S.sel];
+  if (!v || !editing()) { el.innerHTML = ''; return; }
+  let h = '<h3>선택한 항목</h3>';
+  if (v.k !== 'mark' && !isShape(v)) h += `<label for="propLabel">${v.k === 'text' ? '글자' : '이름표'}</label><input type="text" id="propLabel" maxlength="24" value="${esc(v.label || '')}" placeholder="${v.k === 'tok' ? '예: 1탱 홍길동' : '이름'}">`;
+  if (v.k === 'tok') {
+    h += `<label>직업색</label><div class="row">${`<button type="button" class="cls-dot${!v.cls ? ' is-on' : ''}" data-cls="" title="역할색" style="background:${ROLES[v.role].c}"></button>`}${Object.entries(CLASSES).map(([k, c]) => `<button type="button" class="cls-dot${v.cls === k ? ' is-on' : ''}" data-cls="${k}" title="${c.n}" style="background:${c.c}"></button>`).join('')}</div>`;
+    h += `<label>역할</label><div class="row">${Object.entries(ROLES).map(([k, r]) => `<button type="button" class="chip${v.role === k ? ' is-on' : ''}" data-role="${k}">${r.n}</button>`).join('')}</div>`;
+  }
+  if (isShape(v) || v.k === 'text') h += `<label>색</label><div class="row">${DRAW_COLORS.map(c => `<button type="button" class="swatch${v.color === c ? ' is-on' : ''}" data-pcolor="${c}" style="background:${c}"></button>`).join('')}</div>`;
+  h += `<div class="row" style="margin-top:12px"><button type="button" class="btn ghost" id="propFront">맨 앞으로</button><button type="button" class="btn ghost" id="propDel">삭제</button></div>`;
+  el.innerHTML = h;
+}
+
+function renderPalette() {
+  const tok = (color, role) => `<svg viewBox="-30 -30 60 60">${tokenBody(color, role)}</svg>`;
+  let roster = '';
+  for (const [k, c] of Object.entries(CLASSES)) for (const r of c.roles) roster += `<button type="button" class="pal" data-add='${JSON.stringify({ k: 'tok', cls: k, role: r })}' title="${c.n} ${ROLES[r].n}">${tok(c.c, r)}<small>${c.n.slice(0, 3)} ${ROLES[r].s}</small></button>`;
+  $('palRoster').innerHTML = roster;
+  $('palRoles').innerHTML = Object.entries(ROLES).map(([k, r]) => `<button type="button" class="pal" data-add='${JSON.stringify({ k: 'tok', role: k })}' title="${r.n}">${tok(r.c, k)}<small>${r.s}</small></button>`).join('');
+  $('palEnemies').innerHTML = `<button type="button" class="pal" data-add='{"k":"boss","label":"보스"}' title="보스"><svg viewBox="-46 -46 92 92">${bossBody()}</svg><small>보스</small></button><button type="button" class="pal" data-add='{"k":"add"}' title="쫄"><svg viewBox="-22 -22 44 44">${addBody()}</svg><small>쫄</small></button>`;
+  $('palMarks').innerHTML = MARKS.map(m => `<button type="button" class="pal" data-add='{"k":"mark","mark":"${m.id}"}' title="${m.n}"><svg viewBox="-22 -22 44 44">${markShape(m.id, m.c, 19)}</svg><small>${m.n}</small></button>`).join('');
+  $('drawColors').innerHTML = DRAW_COLORS.map(c => `<button type="button" class="swatch${c === S.color ? ' is-on' : ''}" data-color="${c}" style="background:${c}" title="그리기 색"></button>`).join('');
+}
+
+function renderDefs() {
+  $('defs').innerHTML = `<radialGradient id="boardFill" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#1d2a2f"/><stop offset="1" stop-color="#0c1215"/></radialGradient>
+  <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2d68a"/><stop offset=".5" stop-color="#b8892f"/><stop offset="1" stop-color="#6e4f17"/></linearGradient>
+  <radialGradient id="shade" cx="40%" cy="32%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>`;
+  let g = '';
+  for (let x = 50; x < 1600; x += 50) g += `<line class="grid-line" x1="${x}" y1="0" x2="${x}" y2="1000"${x % 200 ? '' : ' style="stroke:#ffffff18"'}/>`;
+  for (let y = 50; y < 1000; y += 50) g += `<line class="grid-line" x1="0" y1="${y}" x2="1600" y2="${y}"${y % 200 ? '' : ' style="stroke:#ffffff18"'}/>`;
+  $('grid').innerHTML = g;
+}
+
+function renderAll() { renderRaidTabs(); renderBosses(); renderPhases(); renderBoard(); }
+
+function setHash() {
+  const h = [S.raid, S.boss, S.phase].filter(Boolean).join('/');
+  if (location.hash.slice(1) !== h) history.replaceState(null, '', '#' + h);
+}
+
+function selectBoard(raid, boss, phase, fromUser) {
+  if (fromUser && !editing() && S.follow) setFollow(false);
+  S.raid = raid;
+  const bosses = bossesOf(raid);
+  const b = bosses.find(x => x.id === boss) || (fromUser === 'raid' ? bosses[0] : null) || (boss === undefined ? bosses[0] : null);
+  S.boss = b ? b.id : null;
+  const ph = phasesOf(b);
+  S.phase = ph.find(p => p.id === phase)?.id || ph[0]?.id || null;
+  S.sel = null; S.undo = []; S.redo = [];
+  if (S.unsubBoard) { S.unsubBoard(); S.unsubBoard = null; }
+  S.board = { items: {} };
+  if (S.boss && S.phase) {
+    const path = bp();
+    S.unsubBoard = S.store.sub(path, v => { if (path !== bp()) return; const local = S.drag?.id && S.board.items?.[S.drag.id]; S.board = v || { items: {} }; S.board.items = S.board.items || {}; if (local) S.board.items[S.drag.id] = local; renderBoard(); });
+  }
+  setHash(); renderAll();
+  if (editing() && S.store.mode === 'live') S.store.set('live', { raid: S.raid, boss: S.boss, phase: S.phase, t: Date.now() }).catch(() => {});
+}
+
+function setFollow(on) {
+  S.follow = on; const c = $('followBox'); if (c) c.checked = on;
+  if (on && S.live) selectBoard(S.live.raid, S.live.boss, S.live.phase);
+}
+
+function setEditing(on) {
+  document.body.classList.toggle('editing', on);
+  $('editBtn').textContent = on ? '✓ 편집 중' : '🔒 편집하기';
+  $('editBtn').classList.toggle('is-editing', on);
+  $('followWrap').hidden = on;
+  if (!on) S.sel = null;
+  renderAll();
+}
+
+function svgPoint(evt) {
+  const svg = $('board'), pt = svg.createSVGPoint();
+  pt.x = evt.clientX; pt.y = evt.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  return [Math.max(0, Math.min(1600, p.x)), Math.max(0, Math.min(1000, p.y))];
+}
+const insideBoard = evt => { const r = $('board').getBoundingClientRect(); return evt.clientX >= r.left && evt.clientX <= r.right && evt.clientY >= r.top && evt.clientY <= r.bottom; };
+
+function snapshot() { return JSON.stringify(S.board.items || {}); }
+function pushUndo(snap) { S.undo.push(snap); if (S.undo.length > 60) S.undo.shift(); S.redo = []; }
+
+async function addItem(obj, x = 800, y = 500) {
+  if (!S.boss || !S.phase) { toast('먼저 보스를 추가하거나 고르세요.'); return; }
+  const id = S.store.id(), item = { ...obj, x, y, z: Date.now() };
+  pushUndo(snapshot());
+  S.board.items[id] = item; S.sel = id; renderBoard();
+  await write(() => S.store.set(`${bp()}/items/${id}`, item));
+}
+async function patchItem(id, patch, history = true) {
+  if (!S.board.items[id]) return;
+  if (history) pushUndo(snapshot());
+  Object.assign(S.board.items[id], patch); renderBoard();
+  await write(() => S.store.update(`${bp()}/items/${id}`, patch));
+}
+async function deleteItem(id) {
+  if (!id || !S.board.items[id]) return;
+  pushUndo(snapshot());
+  delete S.board.items[id]; if (S.sel === id) S.sel = null; renderBoard();
+  await write(() => S.store.remove(`${bp()}/items/${id}`));
+}
+async function restore(stack, other) {
+  if (!stack.length) return;
+  other.push(snapshot());
+  const items = JSON.parse(stack.pop()); S.board.items = items; S.sel = null; renderBoard();
+  await write(() => S.store.set(`${bp()}/items`, items));
+}
+
+let lastSend = 0, pendingSend = null;
+function sendDrag(id, patch) {
+  const now = Date.now();
+  clearTimeout(pendingSend);
+  const go = () => { lastSend = Date.now(); S.store.update(`${bp()}/items/${id}`, patch).catch(() => {}); };
+  if (now - lastSend > 90) go(); else pendingSend = setTimeout(go, 90);
+}
+
+function onBoardDown(e) {
+  if (!editing() || !S.boss) return;
+  const p = svgPoint(e), target = e.target.closest('[data-id],[data-handle]');
+  $('board').setPointerCapture(e.pointerId);
+  if (S.tool === 'select') {
+    if (target?.dataset.handle && S.sel) { S.drag = { id: S.sel, mode: 'radius', snap: snapshot() }; return; }
+    if (target?.dataset.id) {
+      const id = target.dataset.id, v = S.board.items[id];
+      S.sel = id; renderSelection();
+      S.drag = { id, mode: 'move', start: p, orig: clone(v), snap: snapshot(), moved: false };
+    } else { S.sel = null; renderSelection(); }
+    return;
+  }
+  if (S.tool === 'text') return;
+  S.drag = { mode: 'draw', tool: S.tool, start: p, pts: [p] };
+}
+
+function onBoardMove(e) {
+  const d = S.drag; if (!d) return;
+  const p = svgPoint(e);
+  if (d.mode === 'move') {
+    const dx = p[0] - d.start[0], dy = p[1] - d.start[1];
+    if (Math.abs(dx) + Math.abs(dy) > 2) d.moved = true;
+    const v = S.board.items[d.id]; if (!v) return;
+    let patch;
+    if (v.k === 'circle' || !isShape(v)) patch = { x: Math.round(d.orig.x + dx), y: Math.round(d.orig.y + dy) };
+    else patch = { pts: d.orig.pts.map(q => [Math.round(q[0] + dx), Math.round(q[1] + dy)]) };
+    Object.assign(v, patch); d.patch = patch; renderBoard(); sendDrag(d.id, patch);
+  } else if (d.mode === 'radius') {
+    const v = S.board.items[d.id]; v.r = Math.max(15, Math.round(Math.hypot(p[0] - v.x, p[1] - v.y))); d.patch = { r: v.r }; d.moved = true; renderBoard(); sendDrag(d.id, d.patch);
+  } else if (d.mode === 'draw') {
+    if (d.tool === 'pen') { const l = d.pts[d.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 5) d.pts.push(p); }
+    else d.pts = [d.start, p];
+    const preview = d.tool === 'circle' ? { k: 'circle', x: d.start[0], y: d.start[1], r: Math.max(5, Math.hypot(p[0] - d.start[0], p[1] - d.start[1])), color: S.color } : { k: d.tool, pts: d.pts, color: S.color };
+    const ov = $('overlay'); ov.querySelector('.preview')?.remove();
+    ov.insertAdjacentHTML('beforeend', `<g class="preview" opacity=".8">${shapeSVG(preview)}</g>`);
+  }
+}
+
+async function onBoardUp(e) {
+  const d = S.drag; S.drag = null;
+  if (!editing() || !S.boss) return;
+  const p = svgPoint(e);
+  if (S.tool === 'text' && !d) {
+    const t = await ask({ title: '글자 넣기', value: '', ok: '넣기' });
+    if (t) await addItem({ k: 'text', label: t.slice(0, 40), color: S.color, size: 28 }, p[0], p[1]);
+    return;
+  }
+  if (!d) return;
+  if (d.mode === 'move' || d.mode === 'radius') {
+    clearTimeout(pendingSend);
+    if (d.moved && d.patch) { S.undo.push(d.snap); S.redo = []; await write(() => S.store.update(`${bp()}/items/${d.id}`, d.patch)); }
+  } else if (d.mode === 'draw') {
+    $('overlay').querySelector('.preview')?.remove();
+    if (d.tool === 'circle') { const r = Math.round(Math.hypot(p[0] - d.start[0], p[1] - d.start[1])); if (r > 10) await addItem({ k: 'circle', r, color: S.color }, Math.round(d.start[0]), Math.round(d.start[1])); }
+    else { const pts = d.tool === 'pen' ? d.pts : [d.start, p]; const len = Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]); if (len > 10 || (d.tool === 'pen' && pts.length > 3)) await addItem({ k: d.tool, pts: pts.map(q => q.map(Math.round)), color: S.color }, 0, 0); }
+  }
+}
+
+async function onBoardDbl(e) {
+  if (!editing()) return;
+  const id = e.target.closest('[data-id]')?.dataset.id, v = id && S.board.items[id];
+  if (!v || v.k === 'mark' || isShape(v)) return;
+  const t = await ask({ title: v.k === 'text' ? '글자 바꾸기' : '이름표', value: v.label || '', ok: '저장' });
+  if (t !== null) await patchItem(id, { label: t.slice(0, 40) });
+}
+
+function bindPalette() {
+  let drag = null;
+  $('palette').addEventListener('pointerdown', e => {
+    const b = e.target.closest('[data-add]'); if (!b || e.button) return;
+    e.preventDefault();
+    const ghost = document.createElement('div'); ghost.className = 'ghost-drag'; ghost.innerHTML = b.querySelector('svg').outerHTML;
+    drag = { obj: JSON.parse(b.dataset.add), x: e.clientX, y: e.clientY, ghost, moved: false };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) { drag.moved = true; document.body.appendChild(drag.ghost); }
+    if (drag.moved) { drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px'; }
+  });
+  window.addEventListener('pointerup', e => {
+    if (!drag) return;
+    const d = drag; drag = null; d.ghost.remove();
+    if (!d.moved) { addItem(d.obj, 800 + Math.round(Math.random() * 120 - 60), 500 + Math.round(Math.random() * 80 - 40)); return; }
+    if (insideBoard(e)) { const [x, y] = svgPoint(e); addItem(d.obj, Math.round(x), Math.round(y)); }
+  });
+}
+
+async function loadImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const k = Math.min(1, 1600 / img.width, 1000 / img.height);
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    let q = 0.82, data = c.toDataURL('image/jpeg', q);
+    while (data.length > 700000 && q > 0.4) { q -= 0.1; data = c.toDataURL('image/jpeg', q); }
+    return data;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function download(name, text) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+function boardsFor(bossId) {
+  return new Promise(res => { const u = S.store.sub(`boards/${bossId}`, v => { setTimeout(() => u && u()); res(v || {}); }); });
+}
+
+function bind() {
+  $('raidTabs').addEventListener('click', e => { const r = e.target.closest('[data-raid]')?.dataset.raid; if (r) selectBoard(r, undefined, undefined, 'raid'); });
+  $('bossList').addEventListener('click', async e => {
+    const pick = e.target.closest('[data-pick]')?.dataset.pick, ren = e.target.closest('[data-rename]')?.dataset.rename, del = e.target.closest('[data-delboss]')?.dataset.delboss;
+    if (pick) selectBoard(S.raid, pick, undefined, true);
+    if (ren) { const b = bossesOf(S.raid).find(x => x.id === ren); const n = await ask({ title: '보스 이름 바꾸기', value: b.name, ok: '저장' }); if (n) await write(() => S.store.set(`raids/${S.raid}/bosses/${ren}/name`, n.slice(0, 30))); }
+    if (del) { const b = bossesOf(S.raid).find(x => x.id === del); const ok = await ask({ title: `${b.name} 삭제`, text: '이 보스의 모든 페이즈와 작전이 지워집니다. 되돌릴 수 없어요.', input: false, ok: '삭제' }); if (ok) { await write(async () => { await S.store.remove(`raids/${S.raid}/bosses/${del}`); await S.store.remove(`boards/${del}`); }, '삭제했습니다.'); if (S.boss === del) selectBoard(S.raid); } }
+  });
+  $('addBoss').addEventListener('click', async () => {
+    const n = await ask({ title: '보스 추가', text: `${RAIDS.find(r => r.id === S.raid).name}에 추가할 보스 이름`, ok: '추가' });
+    if (!n) return;
+    const id = S.store.id(), pid = S.store.id();
+    await write(async () => {
+      if (!S.raids?.[S.raid]?.name) await S.store.update(`raids/${S.raid}`, { name: RAIDS.find(r => r.id === S.raid).name });
+      await S.store.set(`raids/${S.raid}/bosses/${id}`, { name: n.slice(0, 30), order: Date.now(), phases: { [pid]: { name: '1페이즈', order: 0 } } });
+    });
+    S.raids[S.raid] = S.raids[S.raid] || {}; S.raids[S.raid].bosses = S.raids[S.raid].bosses || {};
+    S.raids[S.raid].bosses[id] = { name: n, order: Date.now(), phases: { [pid]: { name: '1페이즈', order: 0 } } };
+    selectBoard(S.raid, id, pid, true);
+  });
+  $('phaseTabs').addEventListener('click', async e => {
+    const del = e.target.closest('[data-delphase]')?.dataset.delphase;
+    if (del) {
+      e.stopPropagation();
+      const p = phasesOf(curBoss()).find(x => x.id === del);
+      const ok = await ask({ title: `${p.name} 삭제`, text: '이 페이즈의 작전이 지워집니다.', input: false, ok: '삭제' });
+      if (ok) { await write(async () => { await S.store.remove(`raids/${S.raid}/bosses/${S.boss}/phases/${del}`); await S.store.remove(`boards/${S.boss}/${del}`); }); selectBoard(S.raid, S.boss, undefined, true); }
+      return;
+    }
+    if (e.target.closest('#addPhase')) {
+      const ph = phasesOf(curBoss()), id = S.store.id();
+      await write(() => S.store.set(`raids/${S.raid}/bosses/${S.boss}/phases/${id}`, { name: `${ph.length + 1}페이즈`, order: (ph[ph.length - 1]?.order || 0) + 1 }));
+      selectBoard(S.raid, S.boss, id, true); return;
+    }
+    const ph = e.target.closest('[data-phase]')?.dataset.phase;
+    if (ph && ph !== S.phase) selectBoard(S.raid, S.boss, ph, true);
+  });
+  $('phaseTabs').addEventListener('dblclick', async e => {
+    const id = e.target.closest('[data-phase]')?.dataset.phase; if (!id || !editing()) return;
+    const p = phasesOf(curBoss()).find(x => x.id === id);
+    const n = await ask({ title: '페이즈 이름', value: p.name, ok: '저장' });
+    if (n) await write(() => S.store.set(`raids/${S.raid}/bosses/${S.boss}/phases/${id}/name`, n.slice(0, 20)));
+  });
+  $('toolbar').addEventListener('click', e => {
+    const t = e.target.closest('[data-tool]')?.dataset.tool, c = e.target.closest('[data-color]')?.dataset.color;
+    if (t) setTool(t);
+    if (c) { S.color = c; renderPalette(); }
+  });
+  $('undoBtn').onclick = () => restore(S.undo, S.redo);
+  $('redoBtn').onclick = () => restore(S.redo, S.undo);
+  $('delBtn').onclick = () => deleteItem(S.sel);
+  $('clearBtn').onclick = async () => {
+    if (!S.boss) return;
+    const ok = await ask({ title: '이 페이즈 비우기', text: '판 위의 모든 아이콘과 그림을 지웁니다. 실행 취소로 되돌릴 수 있어요.', input: false, ok: '비우기' });
+    if (ok) { pushUndo(snapshot()); S.board.items = {}; S.sel = null; renderBoard(); await write(() => S.store.set(`${bp()}/items`, null)); }
+  };
+  $('bgBtn').onclick = async () => {
+    if (!S.boss) return;
+    if (S.board?.bg) { const ok = await ask({ title: '배경 지도', text: '지금 배경을 지울까요? 새 이미지로 바꾸려면 "바꾸기"를 누르세요.', input: false, ok: '지우기' }); if (ok) { await write(() => S.store.set(`${bp()}/bg`, null)); return; } }
+    $('bgFile').click();
+  };
+  $('bgFile').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    toast('배경을 올리는 중…');
+    try { const data = await loadImage(f); await write(() => S.store.set(`${bp()}/bg`, data), '배경을 올렸습니다.'); } catch { toast('이미지를 읽지 못했습니다.'); }
+  };
+  $('dupPhase').onclick = async () => {
+    if (!S.boss || !S.phase) return;
+    const ph = phasesOf(curBoss()), cur = ph.find(p => p.id === S.phase), id = S.store.id();
+    await write(async () => {
+      await S.store.set(`raids/${S.raid}/bosses/${S.boss}/phases/${id}`, { name: `${cur.name} 복사`, order: (ph[ph.length - 1]?.order || 0) + 1 });
+      await S.store.set(`boards/${S.boss}/${id}`, clone(S.board));
+    }, '페이즈를 복사했습니다.');
+    selectBoard(S.raid, S.boss, id, true);
+  };
+  $('exportBtn').onclick = async () => {
+    const b = curBoss(); if (!b) { toast('저장할 보스를 고르세요.'); return; }
+    const boards = await boardsFor(b.id);
+    const data = { app: 'raid-board', v: 1, raid: S.raid, boss: b.name, phases: phasesOf(b).map(p => ({ name: p.name, board: boards[p.id] || {} })) };
+    download(`${b.name}-작전.json`, JSON.stringify(data));
+  };
+  $('importBtn').onclick = () => $('importFile').click();
+  $('importFile').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const data = JSON.parse(await f.text()); if (data.app !== 'raid-board' || !Array.isArray(data.phases)) throw 0;
+      const id = S.store.id(), phases = {}, boards = {};
+      data.phases.forEach((p, i) => { const pid = S.store.id() + i; phases[pid] = { name: String(p.name || `${i + 1}페이즈`).slice(0, 20), order: i }; boards[pid] = p.board || {}; });
+      await write(async () => {
+        await S.store.set(`raids/${S.raid}/bosses/${id}`, { name: String(data.boss || '불러온 작전').slice(0, 30), order: Date.now(), phases });
+        await S.store.set(`boards/${id}`, boards);
+      }, '공략을 불러왔습니다.');
+      selectBoard(S.raid, id, undefined, true);
+    } catch { toast('공략 파일이 아닙니다.'); }
+  };
+  $('props').addEventListener('input', e => { if (e.target.id === 'propLabel' && S.sel) { clearTimeout(bind.lt); const v = e.target.value; bind.lt = setTimeout(() => patchItem(S.sel, { label: v.slice(0, 40) }), 350); } });
+  $('props').addEventListener('click', e => {
+    const c = e.target.closest('[data-cls]'), r = e.target.closest('[data-role]'), pc = e.target.closest('[data-pcolor]');
+    if (c) { const cls = c.dataset.cls || null, v = S.board.items[S.sel]; const patch = { cls }; if (cls && !CLASSES[cls].roles.includes(v.role)) patch.role = CLASSES[cls].roles[0]; patchItem(S.sel, patch); }
+    if (r) patchItem(S.sel, { role: r.dataset.role });
+    if (pc) patchItem(S.sel, { color: pc.dataset.pcolor });
+    if (e.target.id === 'propDel') deleteItem(S.sel);
+    if (e.target.id === 'propFront') patchItem(S.sel, { z: Date.now() });
+  });
+  const board = $('board');
+  board.addEventListener('pointerdown', onBoardDown);
+  board.addEventListener('pointermove', onBoardMove);
+  board.addEventListener('pointerup', onBoardUp);
+  board.addEventListener('dblclick', onBoardDbl);
+  $('editBtn').onclick = async () => {
+    if (editing()) { S.store.logout(); setEditing(false); toast('보기 모드로 바꿨습니다.'); return; }
+    const pw = await ask({ title: '편집하기', text: S.store.mode === 'test' ? '테스트 모드 비밀번호: test' : '공대장에게 받은 편집 비밀번호를 입력하세요.', type: 'password', ok: '편집 시작' });
+    if (!pw) return;
+    if (await S.store.login(pw)) { setEditing(true); toast('편집 모드입니다. 고친 내용이 바로 모두에게 보입니다.'); }
+    else toast('비밀번호가 맞지 않습니다.');
+  };
+  window.addEventListener('keydown', e => {
+    if (!editing() || e.target.closest('input,textarea,dialog')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); restore(e.shiftKey ? S.redo : S.undo, e.shiftKey ? S.undo : S.redo); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); restore(S.redo, S.undo); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { if (S.sel) { e.preventDefault(); deleteItem(S.sel); } return; }
+    const map = { v: 'select', a: 'arrow', l: 'line', c: 'circle', p: 'pen', t: 'text' }; if (!e.ctrlKey && !e.metaKey && map[e.key.toLowerCase()]) setTool(map[e.key.toLowerCase()]);
+    if (e.key === 'Escape') { S.sel = null; renderSelection(); }
+  });
+}
+
+function setTool(t) {
+  S.tool = t; document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('is-on', b.dataset.tool === t));
+  $('board').style.cursor = t === 'select' ? '' : t === 'text' ? 'text' : 'crosshair';
+}
+
+async function main() {
+  renderDefs(); renderPalette(); renderAll();
+  const right = document.querySelector('.top-right');
+  right.insertAdjacentHTML('afterbegin', '<label class="mode-chip" id="followWrap" title="공대장이 보고 있는 보스·페이즈로 자동 이동"><input type="checkbox" id="followBox" checked> 공대장 화면 따라가기</label>');
+  $('followBox').onchange = e => setFollow(e.target.checked);
+  S.store = await createStore();
+  const chip = $('modeChip');
+  if (S.store.mode === 'test') { chip.textContent = '테스트 모드 · 이 브라우저에만 저장'; chip.classList.add('is-test'); $('syncNote').textContent = '실시간 저장소가 아직 연결되지 않아, 이 브라우저(같은 브라우저의 다른 탭)에만 반영됩니다.'; }
+  else { chip.textContent = '● 실시간'; $('syncNote').textContent = '고친 내용은 자동으로 저장되고, 보는 사람 모두에게 바로 반영됩니다.'; }
+  bind();
+  const [hr, hb, hp] = location.hash.slice(1).split('/');
+  let first = true;
+  S.store.sub('raids', v => {
+    S.raids = v || {};
+    if (first) { first = false; selectBoard(RAIDS.some(r => r.id === hr) ? hr : RAIDS[0].id, hb, hp); return; }
+    if (S.boss && !curBoss()) { selectBoard(S.raid); return; }
+    if (S.boss && !phasesOf(curBoss()).some(p => p.id === S.phase)) { selectBoard(S.raid, S.boss); return; }
+    renderAll();
+  });
+  if (S.store.mode === 'live') S.store.sub('live', v => { S.live = v; if (v && S.follow && !editing() && (v.raid !== S.raid || v.boss !== S.boss || v.phase !== S.phase)) selectBoard(v.raid, v.boss, v.phase); });
+  if (S.store.isEditor()) setEditing(true);
+  bindPalette();
+  window.addEventListener('hashchange', () => { const [r, b, p] = location.hash.slice(1).split('/'); if (r !== S.raid || b !== S.boss || p !== S.phase) selectBoard(r || RAIDS[0].id, b, p, true); });
+}
+main();
