@@ -24,7 +24,7 @@ const MARKS = [
   { id: 'moon', n: '달', c: '#c9d3dc' }, { id: 'square', n: '네모', c: '#2f8ff0' },
   { id: 'cross', n: '엑스', c: '#e2392c' }, { id: 'skull', n: '해골', c: '#f4f1e6' },
 ];
-const DRAW_COLORS = ['#f3d33b', '#e2392c', '#3fc24f', '#2f8ff0', '#ffffff', '#c44fe0', '#f08a24'];
+const DRAW_COLORS = ['#e2392c', '#f08a24', '#e0b100', '#2fa84a', '#2f7fe0', '#a43fd0', '#3b2a1c'];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -105,10 +105,10 @@ function shapeSVG(sh) {
   if (sh.k === 'arrow') {
     const [a, b] = [pts[pts.length - 2], pts[pts.length - 1]], ang = Math.atan2(b[1] - a[1], b[0] - a[0]), L = 22;
     const p1 = [b[0] - L * Math.cos(ang - 0.45), b[1] - L * Math.sin(ang - 0.45)], p2 = [b[0] - L * Math.cos(ang + 0.45), b[1] - L * Math.sin(ang + 0.45)];
-    head = `<polygon points="${b.join(',')} ${p1.map(Math.round).join(',')} ${p2.map(Math.round).join(',')}" fill="${c}" stroke="#0008" stroke-width="1"/>`;
+    head = `<polygon points="${b.join(',')} ${p1.map(Math.round).join(',')} ${p2.map(Math.round).join(',')}" fill="${c}" stroke="#FFFFFFcc" stroke-width="2"/>`;
   }
   const w = sh.k === 'pen' ? 4 : 6, dash = sh.k === 'line' ? '' : '';
-  return `<path class="shape" d="${d}" stroke="#0007" stroke-width="${w + 3}"/><path class="shape" d="${d}" stroke="${c}" stroke-width="${w}" ${dash}/>${head}<path class="shape-hit" d="${d}"/>`;
+  return `<path class="shape" d="${d}" stroke="#FFFFFFcc" stroke-width="${w + 4}"/><path class="shape" d="${d}" stroke="${c}" stroke-width="${w}" ${dash}/>${head}<path class="shape-hit" d="${d}"/>`;
 }
 
 const isShape = it => ['arrow', 'line', 'circle', 'pen'].includes(it.k);
@@ -217,12 +217,12 @@ function renderPalette() {
 }
 
 function renderDefs() {
-  $('defs').innerHTML = `<radialGradient id="boardFill" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#1d2a2f"/><stop offset="1" stop-color="#0c1215"/></radialGradient>
+  $('defs').innerHTML = `<radialGradient id="boardFill" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#FFFBF6"/><stop offset="1" stop-color="#F7E6D2"/></radialGradient>
   <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2d68a"/><stop offset=".5" stop-color="#b8892f"/><stop offset="1" stop-color="#6e4f17"/></linearGradient>
   <radialGradient id="shade" cx="40%" cy="32%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>`;
   let g = '';
-  for (let x = 50; x < 1600; x += 50) g += `<line class="grid-line" x1="${x}" y1="0" x2="${x}" y2="1000"${x % 200 ? '' : ' style="stroke:#ffffff18"'}/>`;
-  for (let y = 50; y < 1000; y += 50) g += `<line class="grid-line" x1="0" y1="${y}" x2="1600" y2="${y}"${y % 200 ? '' : ' style="stroke:#ffffff18"'}/>`;
+  for (let x = 50; x < 1600; x += 50) g += `<line class="grid-line" x1="${x}" y1="0" x2="${x}" y2="1000"${x % 200 ? '' : ' style="stroke:#8A715A33"'}/>`;
+  for (let y = 50; y < 1000; y += 50) g += `<line class="grid-line" x1="0" y1="${y}" x2="1600" y2="${y}"${y % 200 ? '' : ' style="stroke:#8A715A33"'}/>`;
   $('grid').innerHTML = g;
 }
 
@@ -532,7 +532,7 @@ function bind() {
   board.addEventListener('dblclick', onBoardDbl);
   $('editBtn').onclick = async () => {
     if (editing()) { S.store.logout(); setEditing(false); toast('보기 모드로 바꿨습니다.'); return; }
-    const pw = await ask({ title: '편집하기', text: S.store.mode === 'test' ? '테스트 모드 비밀번호: test' : '공대장에게 받은 편집 비밀번호를 입력하세요.', type: 'password', ok: '편집 시작' });
+    const pw = await ask({ title: '편집하기', text: S.store.mode === 'test' ? '테스트 모드 비밀번호: test (실시간 연결 후에는 정한 비밀번호로 바뀝니다)' : '공대장에게 받은 편집 비밀번호를 입력하세요.', type: 'password', ok: '편집 시작' });
     if (!pw) return;
     if (await S.store.login(pw)) { setEditing(true); toast('편집 모드입니다. 고친 내용이 바로 모두에게 보입니다.'); }
     else toast('비밀번호가 맞지 않습니다.');
