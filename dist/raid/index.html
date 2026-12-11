@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>공대 작전판 — WoW Forever</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="raid.css?v=__V__">
+<script src="config.js?v=__V__"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="brand-mark">⚔</span><div><b>공대 작전판</b><small>WoW Forever</small></div></div>
+  <nav class="raid-tabs" id="raidTabs" aria-label="레이드"></nav>
+  <div class="top-right">
+    <span class="mode-chip" id="modeChip"></span>
+    <button class="btn" id="editBtn" type="button">🔒 편집하기</button>
+  </div>
+</header>
+<div class="app">
+  <aside class="bosses">
+    <div class="side-head"><h2 id="raidTitle">레이드</h2><button class="icon-btn edit-only" id="addBoss" type="button" title="보스 추가">＋</button></div>
+    <ol class="boss-list" id="bossList"></ol>
+    <p class="hint" id="bossHint"></p>
+  </aside>
+  <main class="stage">
+    <div class="stage-head">
+      <div class="boss-name"><h1 id="bossTitle">보스를 고르세요</h1></div>
+      <div class="phase-tabs" id="phaseTabs"></div>
+    </div>
+    <div class="toolbar edit-only" id="toolbar">
+      <div class="tool-group" role="group" aria-label="도구">
+        <button class="tool is-on" data-tool="select" title="선택·이동 (V)">↖<span>선택</span></button>
+        <button class="tool" data-tool="arrow" title="화살표 (A)">➝<span>화살표</span></button>
+        <button class="tool" data-tool="line" title="선 (L)">╱<span>선</span></button>
+        <button class="tool" data-tool="circle" title="범위 원 (C)">◯<span>원</span></button>
+        <button class="tool" data-tool="pen" title="자유 그리기 (P)">✎<span>펜</span></button>
+        <button class="tool" data-tool="text" title="글자 (T)">T<span>글자</span></button>
+      </div>
+      <div class="tool-group colors" id="drawColors" role="group" aria-label="그리기 색"></div>
+      <div class="tool-group">
+        <button class="tool" id="undoBtn" title="실행 취소 (Ctrl+Z)">↶<span>취소</span></button>
+        <button class="tool" id="redoBtn" title="다시 실행 (Ctrl+Y)">↷<span>다시</span></button>
+        <button class="tool" id="delBtn" title="선택 삭제 (Delete)">🗑<span>삭제</span></button>
+      </div>
+      <div class="tool-group">
+        <button class="tool" id="bgBtn" title="배경 지도 올리기">🗺<span>배경</span></button>
+        <button class="tool" id="clearBtn" title="이 페이즈 비우기">⌫<span>비우기</span></button>
+      </div>
+    </div>
+    <div class="board-wrap" id="boardWrap">
+      <svg id="board" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid meet" aria-label="작전판">
+        <defs id="defs"></defs>
+        <rect class="board-bg" width="1600" height="1000"/>
+        <g id="grid"></g>
+        <image id="bgImage" x="0" y="0" width="1600" height="1000" preserveAspectRatio="xMidYMid meet"/>
+        <g id="shapes"></g>
+        <g id="items"></g>
+        <g id="overlay"></g>
+      </svg>
+      <div class="empty" id="emptyNote"></div>
+    </div>
+    <div class="save-bar">
+      <span id="syncNote" class="sync"></span>
+      <div class="save-actions">
+        <button class="btn ghost edit-only" id="dupPhase" type="button">페이즈 복사</button>
+        <button class="btn ghost" id="exportBtn" type="button">공략 파일로 저장</button>
+        <button class="btn ghost edit-only" id="importBtn" type="button">공략 불러오기</button>
+      </div>
+    </div>
+  </main>
+  <aside class="palette edit-only" id="palette">
+    <section><h3>공대원 <small>직업색 · 역할</small></h3><div class="pal-grid" id="palRoster"></div></section>
+    <section><h3>역할만</h3><div class="pal-grid" id="palRoles"></div></section>
+    <section><h3>적</h3><div class="pal-grid" id="palEnemies"></div></section>
+    <section><h3>공격대 징표</h3><div class="pal-grid" id="palMarks"></div></section>
+    <section class="props" id="props"></section>
+    <p class="hint">아이콘을 판으로 끌어다 놓거나 눌러서 가운데에 추가하세요. 판의 아이콘을 두 번 누르면 이름표를 바꿀 수 있어요.</p>
+  </aside>
+</div>
+<input type="file" id="bgFile" accept="image/*" hidden>
+<input type="file" id="importFile" accept="application/json,.json" hidden>
+<dialog id="dlg"><form method="dialog" id="dlgForm"><h3 id="dlgTitle"></h3><p id="dlgText"></p><input id="dlgInput" autocomplete="off"><div class="dlg-actions"><button value="cancel" class="btn ghost" type="submit" id="dlgCancel">취소</button><button value="ok" class="btn" type="submit" id="dlgOk">확인</button></div></form></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="raid.js?v=__V__"></script>
+</body>
+</html>
