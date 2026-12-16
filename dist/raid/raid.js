@@ -685,7 +685,7 @@ function parseRoom(v) {
 function showLobby(base, msg) {
   document.body.classList.add('lobby-on');
   $('lobby').hidden = false;
-  $('addrPrefix').textContent = `${location.host}${location.pathname.replace(/\/$/, '')}/?room=`;
+  $('addrPrefix').textContent = '?room=';
   if (msg) $('joinErr').textContent = msg;
   const rec = recentRooms();
   $('recent').innerHTML = rec.length ? '<h3>최근 들어간 방</h3>' + rec.map(r => `<a href="?room=${esc(r.id)}"><span>${esc(r.name || r.id)}</span><small>${esc(r.id)}</small></a>`).join('') : '';
