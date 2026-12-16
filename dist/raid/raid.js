@@ -1,4 +1,4 @@
-import { createStore } from './store.js?v=__V__';
+import { createStore, ROOM_RE } from './store.js?v=__V__';
 
 const RAIDS = [{ id: 'underground', name: '지하심굴' }, { id: 'hyjal', name: '하이잘 정상' }];
 const CLASSES = {
@@ -143,7 +143,7 @@ function ask({ title, text = '', value = '', input = true, ok = '확인', type =
 
 async function write(fn, okMsg) {
   try { await fn(); if (okMsg) toast(okMsg); }
-  catch (e) { console.error(e); toast('저장하지 못했습니다. 편집 권한을 확인하세요.'); if (S.store.mode === 'live') { S.store.logout(); setEditing(false); } }
+  catch (e) { console.error(e); toast('저장하지 못했습니다. 편집 비밀번호가 바뀌었다면 다시 들어와 주세요.'); S.store.logout(); setEditing(false); }
 }
 
 function bossesOf(rid) {
@@ -312,7 +312,7 @@ function selectBoard(raid, boss, phase, fromUser) {
     S.unsubBoard = S.store.sub(path, v => { if (path !== bp()) return; const local = S.drag?.id && S.board.items?.[S.drag.id]; S.board = v || { items: {} }; S.board.items = S.board.items || {}; if (local) S.board.items[S.drag.id] = local; renderBoard(); });
   }
   setHash(); renderAll();
-  if (editing() && S.store.mode === 'live') S.store.set('live', { raid: S.raid, boss: S.boss, phase: S.phase, t: Date.now() }).catch(() => {});
+  if (editing()) S.store.set('live', { raid: S.raid, boss: S.boss, phase: S.phase, t: Date.now() }).catch(() => {});
 }
 
 function setFollow(on) {
@@ -651,7 +651,7 @@ function bind() {
   board.addEventListener('dblclick', onBoardDbl);
   $('editBtn').onclick = async () => {
     if (editing()) { S.store.logout(); setEditing(false); toast('보기 모드로 바꿨습니다.'); return; }
-    const pw = await ask({ title: '편집하기', text: S.store.mode === 'test' ? '테스트 모드 비밀번호: test (실시간 연결 후에는 정한 비밀번호로 바뀝니다)' : '공대장에게 받은 편집 비밀번호를 입력하세요.', type: 'password', ok: '편집 시작' });
+    const pw = await ask({ title: '편집하기', text: `${S.roomName || '이 방'}의 편집 비밀번호를 입력하세요.`, type: 'password', ok: '편집 시작' });
     if (!pw) return;
     if (await S.store.login(pw)) { setEditing(true); toast('편집 모드입니다. 고친 내용이 바로 모두에게 보입니다.'); }
     else toast('비밀번호가 맞지 않습니다.');
@@ -671,17 +671,92 @@ function setTool(t) {
   $('board').style.cursor = t === 'select' ? '' : t === 'text' ? 'text' : 'crosshair';
 }
 
+function recentRooms() { try { return JSON.parse(localStorage.getItem('raid-rooms')) || []; } catch { return []; } }
+function rememberRoom(id, name) { try { localStorage.setItem('raid-rooms', JSON.stringify([{ id, name }, ...recentRooms().filter(r => r.id !== id)].slice(0, 6))); } catch {} }
+const roomUrl = id => `${location.origin}${location.pathname}?room=${id}`;
+const goRoom = id => { location.href = `${location.pathname}?room=${id}`; };
+
+function parseRoom(v) {
+  v = String(v || '').trim();
+  const m = v.match(/[?&]room=([^&#\s]+)/);
+  return decodeURIComponent(m ? m[1] : v).toLowerCase();
+}
+
+function showLobby(base, msg) {
+  document.body.classList.add('lobby-on');
+  $('lobby').hidden = false;
+  $('addrPrefix').textContent = `${location.host}${location.pathname.replace(/\/$/, '')}/?room=`;
+  if (msg) $('joinErr').textContent = msg;
+  const rec = recentRooms();
+  $('recent').innerHTML = rec.length ? '<h3>최근 들어간 방</h3>' + rec.map(r => `<a href="?room=${esc(r.id)}"><span>${esc(r.name || r.id)}</span><small>${esc(r.id)}</small></a>`).join('') : '';
+  $('joinForm').onsubmit = async e => {
+    e.preventDefault();
+    const id = parseRoom($('joinId').value);
+    if (!ROOM_RE.test(id)) { $('joinErr').textContent = '방 주소는 영문 소문자, 숫자, - 로 된 3~20자예요.'; return; }
+    $('joinErr').textContent = '확인 중…';
+    if (await base.roomMeta(id)) goRoom(id); else $('joinErr').textContent = '그런 방이 없어요. 주소를 다시 확인해 주세요.';
+  };
+  $('newId').addEventListener('input', () => { const v = $('newId').value.toLowerCase().replace(/[^a-z0-9-]/g, ''); if (v !== $('newId').value) $('newId').value = v; });
+  $('createForm').onsubmit = async e => {
+    e.preventDefault();
+    const err = $('createErr'), name = $('newName').value.trim(), id = $('newId').value.trim(), pw = $('newPw').value;
+    if (!name) { err.textContent = '공대 이름을 적어 주세요.'; $('newName').focus(); return; }
+    if (!ROOM_RE.test(id)) { err.textContent = '방 주소는 영문 소문자, 숫자, - 로 된 3~20자예요.'; $('newId').focus(); return; }
+    if (pw.length < 4) { err.textContent = '편집 비밀번호는 4자 이상으로 정해 주세요.'; $('newPw').focus(); return; }
+    if (pw !== $('newPw2').value) { err.textContent = '비밀번호 확인이 일치하지 않아요.'; $('newPw2').focus(); return; }
+    err.textContent = '만드는 중…';
+    try { await base.createRoom(id, name.slice(0, 30), pw); rememberRoom(id, name); goRoom(id); }
+    catch (ex) { err.textContent = ex.message === 'exists' ? '이미 있는 방 주소예요. 다른 주소를 골라 주세요.' : '방을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.'; }
+  };
+}
+
+function bindRoomMenu() {
+  const pop = $('roomPop'), btn = $('roomBtn');
+  const close = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  btn.onclick = e => { e.stopPropagation(); pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden)); };
+  document.addEventListener('click', e => { if (!e.target.closest('.room-menu')) close(); });
+  pop.addEventListener('click', async e => {
+    const act = e.target.closest('[data-room-act]')?.dataset.roomAct; if (!act) return;
+    close();
+    if (act === 'copy') { const u = roomUrl(S.store.room); try { await navigator.clipboard.writeText(u); toast('방 링크를 복사했어요. 공대원에게 보내주세요.'); } catch { await ask({ title: '방 링크', value: u, ok: '닫기' }); } }
+    if (act === 'leave') location.href = location.pathname;
+    if (act === 'import') {
+      const L = S.legacy; if (!L) return;
+      const n = Object.values(L.raids).reduce((a, r) => a + Object.keys(r?.bosses || {}).length, 0);
+      const ok = await ask({ title: '예전 작전판 가져오기', text: `방 기능 전에 만든 보스 ${n}개, 작전, 우리 공대 목록, 메모를 이 방으로 가져와요. 이 방에 이미 있는 내용은 가져온 내용으로 바뀌어요.`, input: false, ok: '가져오기' });
+      if (ok) await write(async () => { await S.store.set('raids', L.raids); await S.store.set('boards', L.boards); }, '예전 작전판을 가져왔어요.');
+    }
+    if (act === 'rename') { const n = await ask({ title: '공대 이름 바꾸기', value: S.roomName, ok: '저장' }); if (n) await write(() => S.store.rename(n.slice(0, 30)), '이름을 바꿨어요.'); }
+    if (act === 'password') {
+      const p1 = await ask({ title: '편집 비밀번호 바꾸기', text: '바꾸면 다른 편집자들은 새 비밀번호로 다시 들어와야 해요. 4자 이상.', type: 'password', ok: '다음' });
+      if (!p1) return; if (p1.length < 4) { toast('4자 이상으로 정해 주세요.'); return; }
+      const p2 = await ask({ title: '한 번 더 입력', type: 'password', ok: '바꾸기' });
+      if (p2 !== p1) { toast('두 비밀번호가 달라요.'); return; }
+      await write(() => S.store.changePw(p1), '편집 비밀번호를 바꿨어요.');
+    }
+  });
+}
+
 async function main() {
-  renderDefs(); renderPalette(); renderAll();
+  renderDefs(); renderPalette();
+  const base = await createStore();
+  const room = parseRoom(new URLSearchParams(location.search).get('room'));
+  const meta = room && await base.roomMeta(room);
+  if (!meta) { showLobby(base, room ? `"${room}" 방을 찾지 못했어요.` : ''); return; }
+  S.store = base.room(room); S.roomName = meta.name;
+  rememberRoom(room, meta.name);
+  base.subMeta(room, m => { if (!m) return; S.roomName = m.name; $('roomName').textContent = m.name; $('roomPopName').textContent = m.name; document.title = `${m.name} — 공대 작전판`; rememberRoom(room, m.name); });
+  $('roomPopId').textContent = `방 주소: ${room}`;
+  renderAll();
   const right = document.querySelector('.top-right');
-  right.insertAdjacentHTML('afterbegin', '<label class="mode-chip" id="followWrap" title="공대장이 보고 있는 보스·페이즈로 자동 이동"><input type="checkbox" id="followBox" checked> 공대장 화면 따라가기</label>');
+  $('modeChip').insertAdjacentHTML('beforebegin', '<label class="mode-chip" id="followWrap" title="공대장이 보고 있는 보스·페이즈로 자동 이동"><input type="checkbox" id="followBox" checked> 공대장 화면 따라가기</label>');
   $('followBox').onchange = e => setFollow(e.target.checked);
   try { S.palTab = localStorage.getItem('raid-pal-tab') || null; if (localStorage.getItem('raid-memo-collapsed')) { $('memo').classList.add('collapsed'); $('memoToggle').setAttribute('aria-expanded', 'false'); } } catch {}
-  S.store = await createStore();
   const chip = $('modeChip');
-  if (S.store.mode === 'test') { chip.textContent = '테스트 모드 · 이 브라우저에만 저장'; chip.classList.add('is-test'); $('syncNote').textContent = '실시간 저장소가 아직 연결되지 않아, 이 브라우저(같은 브라우저의 다른 탭)에만 반영됩니다.'; }
-  else { chip.textContent = '● 실시간'; $('syncNote').textContent = '고친 내용은 자동으로 저장되고, 보는 사람 모두에게 바로 반영됩니다.'; }
-  bind();
+  if (S.store.mode === 'test') { chip.textContent = '테스트 모드'; chip.classList.add('is-test'); $('syncNote').textContent = '실시간 저장소가 연결되지 않아 이 브라우저에만 저장됩니다.'; }
+  else { chip.textContent = '● 실시간'; $('syncNote').textContent = '고친 내용은 자동으로 저장되고, 이 방을 보는 사람 모두에게 바로 반영됩니다.'; }
+  bind(); bindRoomMenu();
+  base.legacy().then(L => { S.legacy = L; $('importLegacy').hidden = !L; });
   const [hr, hb, hp] = location.hash.slice(1).split('/');
   let first = true;
   S.store.sub('raids', v => {
@@ -691,7 +766,7 @@ async function main() {
     if (S.boss && !phasesOf(curBoss()).some(p => p.id === S.phase)) { selectBoard(S.raid, S.boss); return; }
     renderAll(); renderTeam();
   });
-  if (S.store.mode === 'live') S.store.sub('live', v => { S.live = v; if (v && S.follow && !editing() && (v.raid !== S.raid || v.boss !== S.boss || v.phase !== S.phase)) selectBoard(v.raid, v.boss, v.phase); });
+  S.store.sub('live', v => { S.live = v; if (v && S.follow && !editing() && (v.raid !== S.raid || v.boss !== S.boss || v.phase !== S.phase)) selectBoard(v.raid, v.boss, v.phase); });
   if (S.store.isEditor()) setEditing(true);
   bindPalette();
   window.addEventListener('hashchange', () => { const [r, b, p] = location.hash.slice(1).split('/'); if (r !== S.raid || b !== S.boss || p !== S.phase) selectBoard(r || RAIDS[0].id, b, p, true); });

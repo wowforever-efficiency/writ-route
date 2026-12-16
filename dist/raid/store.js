@@ -1,9 +1,16 @@
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
+export const ROOM_RE = /^[a-z0-9-]{3,20}$/;
 
 function splitPath(p) { return p.split('/').filter(Boolean); }
 
+async function hashPw(room, pw) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`raid-board:${room}:${pw}`));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 function createMock() {
-  const KEY = 'raid-board-mock';
+  const KEY = 'raid-board-mock2';
+  const UID = 'local';
   let tree = {};
   try { tree = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
   const subs = new Set();
@@ -17,17 +24,18 @@ function createMock() {
     for (let i = 0; i < ks.length - 1; i++) { if (!n[ks[i]] || typeof n[ks[i]] !== 'object') n[ks[i]] = {}; n = n[ks[i]]; }
     if (v === null || v === undefined) delete n[ks[ks.length - 1]]; else n[ks[ks.length - 1]] = structuredClone(v);
   };
-  let editor = sessionStorage.getItem(KEY + '-editor') === '1';
+  const can = p => { const [a, room] = splitPath(p); return a === 'rooms' && room && get(`rooms/${room}/editors/${UID}`) === get(`rooms/${room}/pw`) && get(`rooms/${room}/pw`); };
   return {
-    mode: 'test',
+    mode: 'test', uid: () => UID,
     sub(path, cb) { const s = { path, cb }; subs.add(s); setTimeout(() => cb(structuredClone(get(path) ?? null))); return () => subs.delete(s); },
-    async set(path, v) { if (!editor) throw new Error('read-only'); put(path, v); persist(); },
-    async update(path, patch) { if (!editor) throw new Error('read-only'); for (const [k, v] of Object.entries(patch)) put(path + '/' + k, v); persist(); },
-    async remove(path) { if (!editor) throw new Error('read-only'); put(path, null); persist(); },
+    async get(path) { return structuredClone(get(path) ?? null); },
+    async set(path, v) { if (!can(path)) throw new Error('PERMISSION_DENIED'); put(path, v); persist(); },
+    async update(path, patch) { if (!can(path)) throw new Error('PERMISSION_DENIED'); for (const [k, v] of Object.entries(patch)) put(path + '/' + k, v); persist(); },
+    async remove(path) { if (!can(path)) throw new Error('PERMISSION_DENIED'); put(path, null); persist(); },
     id() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
-    async login(pw) { editor = pw === 'test'; editor && sessionStorage.setItem(KEY + '-editor', '1'); return editor; },
-    logout() { editor = false; sessionStorage.removeItem(KEY + '-editor'); },
-    isEditor() { return editor; },
+    async createRoom(room, name, h) { if (get(`rooms/${room}/meta`)) throw new Error('exists'); put(`rooms/${room}`, { meta: { name, created: Date.now() }, pw: h, editors: { [UID]: h } }); persist(); },
+    async claim(room, h) { if (get(`rooms/${room}/pw`) !== h) throw new Error('PERMISSION_DENIED'); put(`rooms/${room}/editors/${UID}`, h); persist(); },
+    async changePw(room, h) { if (!can(`rooms/${room}`)) throw new Error('PERMISSION_DENIED'); put(`rooms/${room}/pw`, h); put(`rooms/${room}/editors/${UID}`, h); persist(); },
   };
 }
 
@@ -38,34 +46,63 @@ async function createFirebase(config) {
   const app = initializeApp(config);
   const db = dbm.getDatabase(app);
   const auth = authm.getAuth(app);
-  const FLAG = 'raid-board-editor';
-  let editor = false;
   await new Promise(res => { const u = authm.onAuthStateChanged(auth, user => { u(); res(user); }); });
-  if (auth.currentUser && localStorage.getItem(FLAG) === auth.currentUser.uid) editor = true;
+  const ensure = async () => { if (!auth.currentUser) await authm.signInAnonymously(auth); return auth.currentUser.uid; };
   const r = p => dbm.ref(db, p);
   return {
-    mode: 'live',
-    sub(path, cb) { return dbm.onValue(r(path), snap => cb(snap.val())); },
+    mode: 'live', uid: () => auth.currentUser?.uid || null,
+    sub(path, cb) { return dbm.onValue(r(path), snap => cb(snap.val()), () => cb(null)); },
+    async get(path) { return (await dbm.get(r(path))).val(); },
     set: (path, v) => dbm.set(r(path), v ?? null),
     update: (path, patch) => dbm.update(r(path), patch),
     remove: path => dbm.remove(r(path)),
     id: () => dbm.push(r('ids')).key,
-    async login(pw) {
-      try {
-        if (!auth.currentUser) await authm.signInAnonymously(auth);
-        await dbm.set(r('editors/' + auth.currentUser.uid), pw);
-        editor = true; localStorage.setItem(FLAG, auth.currentUser.uid); return true;
-      } catch { return false; }
-    },
-    logout() { editor = false; localStorage.removeItem(FLAG); },
+    async createRoom(room, name, h) { const uid = await ensure(); await dbm.update(r(`rooms/${room}`), { meta: { name, created: Date.now() }, pw: h, [`editors/${uid}`]: h }); },
+    async claim(room, h) { const uid = await ensure(); await dbm.set(r(`rooms/${room}/editors/${uid}`), h); },
+    async changePw(room, h) { const uid = await ensure(); await dbm.update(r(`rooms/${room}`), { pw: h, [`editors/${uid}`]: h }); },
+  };
+}
+
+function scope(base, room) {
+  const P = p => `rooms/${room}/${p}`;
+  const FLAG = `raid-board-editor:${room}`;
+  let editor = false;
+  try { editor = !!base.uid() && localStorage.getItem(FLAG) === base.uid(); } catch {}
+  const mark = on => { editor = on; try { on ? localStorage.setItem(FLAG, base.uid()) : localStorage.removeItem(FLAG); } catch {} };
+  return {
+    mode: base.mode, room,
+    sub: (p, cb) => base.sub(P(p), cb),
+    set: (p, v) => base.set(P(p), v),
+    update: (p, v) => base.update(P(p), v),
+    remove: p => base.remove(P(p)),
+    id: () => base.id(),
+    async login(pw) { try { await base.claim(room, await hashPw(room, pw)); mark(true); return true; } catch { return false; } },
+    logout() { mark(false); },
     isEditor: () => editor,
+    async changePw(pw) { await base.changePw(room, await hashPw(room, pw)); mark(true); },
+    async rename(name) { await base.set(`rooms/${room}/meta/name`, name); },
   };
 }
 
 export async function createStore() {
   const cfg = window.RAID_FIREBASE_CONFIG;
+  let base = null;
   if (cfg && cfg.apiKey && cfg.databaseURL) {
-    try { return await createFirebase(cfg); } catch (e) { console.error(e); }
+    try { base = await createFirebase(cfg); } catch (e) { console.error(e); }
   }
-  return createMock();
+  base = base || createMock();
+  return {
+    mode: base.mode,
+    async roomMeta(room) { if (!ROOM_RE.test(room)) return null; try { return await base.get(`rooms/${room}/meta`); } catch { return null; } },
+    async createRoom(room, name, pw) {
+      if (!ROOM_RE.test(room)) throw new Error('bad-id');
+      if (await this.roomMeta(room)) throw new Error('exists');
+      await base.createRoom(room, name, await hashPw(room, pw));
+      const s = scope(base, room); s.logout(); try { localStorage.setItem(`raid-board-editor:${room}`, base.uid()); } catch {}
+      return scope(base, room);
+    },
+    room: room => scope(base, room),
+    async legacy() { try { const raids = await base.get('raids'), boards = await base.get('boards'); return raids ? { raids, boards: boards || {} } : null; } catch { return null; } },
+    subMeta: (room, cb) => base.sub(`rooms/${room}/meta`, cb),
+  };
 }

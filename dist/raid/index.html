@@ -14,6 +14,16 @@
   <div class="brand"><span class="brand-mark">⚔</span><div><b>공대 작전판</b><small>WoW Forever</small></div></div>
   <nav class="raid-tabs" id="raidTabs" aria-label="레이드"></nav>
   <div class="top-right">
+    <div class="room-menu"><button type="button" class="room-btn" id="roomBtn" aria-haspopup="true" aria-expanded="false"><span class="room-dot">◆</span><span id="roomName">방</span><i>▾</i></button>
+      <div class="room-pop" id="roomPop" hidden>
+        <div class="room-pop-head"><b id="roomPopName"></b><small id="roomPopId"></small></div>
+        <button type="button" data-room-act="copy">🔗 방 링크 복사</button>
+        <button type="button" data-room-act="rename" class="edit-only">✎ 공대 이름 바꾸기</button>
+        <button type="button" data-room-act="password" class="edit-only">🔑 편집 비밀번호 바꾸기</button>
+        <button type="button" data-room-act="import" class="edit-only" id="importLegacy" hidden>📥 예전 작전판 가져오기</button>
+        <button type="button" data-room-act="leave">⇄ 다른 방으로</button>
+      </div>
+    </div>
     <span class="mode-chip" id="modeChip"></span>
     <button class="btn" id="editBtn" type="button">🔒 편집하기</button>
   </div>
@@ -93,6 +103,35 @@
     <p class="hint">아이콘을 판으로 끌어다 놓거나 눌러서 가운데에 추가하세요. 판의 아이콘을 두 번 누르면 이름표를 바꿀 수 있어요.</p>
   </aside>
 </div>
+<section class="lobby" id="lobby" hidden>
+  <div class="lobby-inner">
+    <div class="lobby-brand"><span class="brand-mark">⚔</span><div><b>공대 작전판</b><small>WoW Forever</small></div></div>
+    <p class="lobby-lead">공대마다 방을 만들어 보스 작전을 그리고, 공대원들과 실시간으로 공유하세요.<br>방마다 편집 비밀번호가 따로 있고, 링크를 받은 사람은 누구나 볼 수 있어요.</p>
+    <div class="lobby-grid">
+      <form class="lobby-card" id="joinForm" autocomplete="off">
+        <h2>방 들어가기</h2>
+        <label for="joinId">방 주소 또는 받은 링크</label>
+        <input id="joinId" placeholder="예: wafo">
+        <button class="btn" type="submit">들어가기</button>
+        <p class="lobby-err" id="joinErr" role="alert"></p>
+        <div class="recent" id="recent"></div>
+      </form>
+      <form class="lobby-card" id="createForm" autocomplete="off">
+        <h2>새 방 만들기</h2>
+        <label for="newName">공대 이름</label>
+        <input id="newName" maxlength="30" placeholder="예: 와포 수요일 공대">
+        <label for="newId">방 주소 <small>영문 소문자·숫자·- 3~20자</small></label>
+        <div class="addr"><span id="addrPrefix">…?room=</span><input id="newId" maxlength="20" placeholder="wafo-wed"></div>
+        <label for="newPw">편집 비밀번호 <small>4자 이상</small></label>
+        <input id="newPw" type="password" autocomplete="new-password">
+        <label for="newPw2">비밀번호 확인</label>
+        <input id="newPw2" type="password" autocomplete="new-password">
+        <button class="btn" type="submit">방 만들기</button>
+        <p class="lobby-err" id="createErr" role="alert"></p>
+      </form>
+    </div>
+  </div>
+</section>
 <input type="file" id="bgFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 <dialog id="dlg"><form method="dialog" id="dlgForm"><h3 id="dlgTitle"></h3><p id="dlgText"></p><input id="dlgInput" autocomplete="off"><div class="dlg-actions"><button value="cancel" class="btn ghost" type="submit" id="dlgCancel">취소</button><button value="ok" class="btn" type="submit" id="dlgOk">확인</button></div></form></dialog>

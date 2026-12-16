@@ -146,3 +146,40 @@ body.editing .memo-view{display:none}
 .size-ctl{align-items:center;gap:7px;padding:3px 10px;font-size:11px;color:var(--muted)}
 .size-ctl input{width:90px;accent-color:var(--gold)}
 .size-ctl b{min-width:34px;text-align:right;color:var(--gold2);font-size:12px}
+.room-menu{position:relative}
+.room-btn{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:4px 12px 4px 10px;font-size:13px;font-weight:700;color:var(--ink);max-width:220px}
+.room-btn:hover{border-color:var(--gold)}
+.room-btn #roomName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.room-btn i{font-style:normal;color:var(--muted);font-size:11px}
+.room-dot{color:var(--gold);font-size:10px}
+.room-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:40;background:var(--panel2);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #3B2A1C2e;padding:6px;min-width:220px;display:flex;flex-direction:column}
+.room-pop-head{padding:6px 10px 8px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.room-pop-head b{display:block;font-size:14px}
+.room-pop-head small{color:var(--muted);font-size:11px}
+.room-pop button{background:none;border:0;text-align:left;padding:8px 10px;border-radius:6px;font-size:13px}
+.room-pop button:hover{background:var(--soft)}
+body.lobby-on .app,body.lobby-on .raid-tabs,body.lobby-on .top-right{display:none}
+.lobby{position:fixed;inset:58px 0 0;overflow-y:auto;background:var(--bg);z-index:20;padding:40px 20px}
+.lobby-inner{max-width:860px;margin:0 auto}
+.lobby-brand{display:none}
+.lobby-lead{color:var(--muted);font-size:14px;line-height:1.8;margin:0 0 24px;text-align:center}
+.lobby-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.lobby-card{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:22px;display:flex;flex-direction:column;box-shadow:0 2px 8px #8A715A14}
+.lobby-card h2{margin:0 0 14px;font:700 18px 'Noto Serif KR',serif;color:var(--gold2)}
+.lobby-card label{font-size:12px;color:var(--muted);margin:10px 0 5px}
+.lobby-card label small{font-size:11px;opacity:.8;margin-left:4px}
+.lobby-card input{background:#FFFDF9;border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:9px 11px;font:inherit;font-size:14px}
+.lobby-card input:focus{border-color:var(--gold);outline:none}
+.lobby-card .btn{margin-top:16px;padding:10px;font-size:14px}
+.addr{display:flex;align-items:center;background:#FFFDF9;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.addr span{padding:0 4px 0 10px;color:var(--muted);font-size:12px;white-space:nowrap}
+.addr input{border:0;flex:1;padding-left:2px}
+.lobby-err{color:var(--red);font-size:12px;margin:10px 0 0;min-height:1em}
+.lobby-err:empty{display:none}
+.recent{margin-top:18px}
+.recent:empty{display:none}
+.recent h3{font-size:12px;color:var(--muted);font-weight:500;margin:0 0 6px}
+.recent a{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;margin-bottom:5px;color:var(--ink);text-decoration:none;font-size:13px;background:var(--bg)}
+.recent a:hover{border-color:var(--gold)}
+.recent a small{color:var(--muted)}
+@media(max-width:800px){.lobby-grid{grid-template-columns:1fr}.lobby{inset:0;top:auto;position:static}.room-btn{max-width:150px}}
