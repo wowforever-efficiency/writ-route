@@ -75,7 +75,16 @@
     </div>
     <section class="memo" id="memo" hidden>
       <div class="memo-head"><button type="button" class="memo-toggle" id="memoToggle" aria-expanded="true">📝 <b>공략 메모</b> <span id="memoBoss"></span><i>▾</i></button><span class="memo-state" id="memoState"></span></div>
-      <div class="memo-body" id="memoBody"><textarea id="memoText" class="edit-only" placeholder="이 보스의 공략, 담당, 주의할 점을 적어두세요. 모두에게 그대로 보입니다."></textarea><div id="memoView" class="memo-view"></div></div>
+      <div class="memo-body" id="memoBody">
+        <textarea id="memoText" class="edit-only" placeholder="이 보스의 공략, 담당, 주의할 점을 적어두세요. 모두에게 그대로 보입니다."></textarea>
+        <div id="memoView" class="memo-view"></div>
+        <div class="memo-imgs" id="memoImgs" hidden></div>
+        <div class="memo-attach edit-only"><button type="button" class="btn ghost" id="memoAttach">📎 사진 첨부</button><small>사진을 메모 칸에 붙여넣기(Ctrl+V)하거나 끌어다 놓아도 돼요.</small></div>
+      </div>
+    </section>
+    <section class="memo roles" id="roles" hidden>
+      <div class="memo-head"><button type="button" class="memo-toggle" id="rolesToggle" aria-expanded="true">🛡 <b>공대원 역할</b> <span id="rolesBoss"></span><i>▾</i></button><span class="memo-state" id="rolesState"></span></div>
+      <div class="memo-body"><div class="roles-list" id="rolesList"></div></div>
     </section>
     <div class="save-bar">
       <span id="syncNote" class="sync"></span>
@@ -133,6 +142,8 @@
     </div>
   </div>
 </section>
+<input type="file" id="memoFile" accept="image/*" multiple hidden>
+<dialog class="img-view" id="imgView"><img id="imgViewImg" alt="첨부 사진 크게 보기"><button type="button" class="img-nav prev" id="imgPrev" aria-label="이전 사진">‹</button><button type="button" class="img-nav next" id="imgNext" aria-label="다음 사진">›</button><span class="img-count" id="imgViewCount"></span></dialog>
 <input type="file" id="bgFile" accept="image/*" hidden>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 <dialog id="dlg"><form method="dialog" id="dlgForm"><h3 id="dlgTitle"></h3><p id="dlgText"></p><input id="dlgInput" autocomplete="off"><div class="dlg-actions"><button value="cancel" class="btn ghost" type="submit" id="dlgCancel">취소</button><button value="ok" class="btn" type="submit" id="dlgOk">확인</button></div></form></dialog>

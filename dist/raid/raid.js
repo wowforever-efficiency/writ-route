@@ -273,9 +273,32 @@ function renderDefs() {
   $('grid').innerHTML = g;
 }
 
+function memoImgList() {
+  return Object.entries(S.memoImgs || {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.t || 0) - (b.t || 0));
+}
+function renderMemoImgs() {
+  const list = memoImgList();
+  $('memoImgs').innerHTML = list.map(m => `<figure class="memo-img"><button type="button" class="memo-thumb" data-viewimg="${m.id}" title="크게 보기"><img src="${m.src}" alt="첨부 사진" loading="lazy"></button><button type="button" class="memo-img-del edit-only" data-delimg="${m.id}" title="사진 삭제">✕</button></figure>`).join('');
+  $('memoImgs').hidden = !list.length;
+}
+function renderRoles() {
+  const boss = curBoss(), team = teamList(), roles = S.roles || {};
+  const filled = team.filter(m => (roles[m.id] || '').trim());
+  $('roles').hidden = !boss || (!editing() && !filled.length);
+  $('rolesBoss').textContent = boss ? `· ${boss.name}` : '';
+  const tok = m => `<svg viewBox="-30 -30 60 60" aria-hidden="true">${tokenBody(CLASSES[m.cls]?.c || '#888', m.role)}</svg>`;
+  const key = (editing() ? 'e' : 'v') + S.rolesBoss + team.map(m => m.id + m.name + m.spec).join(',') + (editing() ? '' : filled.map(m => m.id + roles[m.id]).join(','));
+  if (key !== S.rolesKey) {
+    S.rolesKey = key;
+    const rows = editing() ? team : filled;
+    $('rolesList').innerHTML = rows.length ? rows.map(m => `<div class="role-row">${tok(m)}<span class="role-name"><b>${esc(m.name)}</b><small>${esc(m.spec)}</small></span>${editing() ? `<input type="text" data-roleof="${m.id}" maxlength="80" placeholder="역할 입력 (예: 메인탱, 3징 해제)">` : `<span class="role-text">${esc(roles[m.id])}</span>`}</div>`).join('') : `<p class="hint">오른쪽 우리 공대 탭에서 공대원을 추가하면 여기에 이름이 나와요.</p>`;
+  }
+  document.querySelectorAll('[data-roleof]').forEach(inp => { if (document.activeElement !== inp) inp.value = roles[inp.dataset.roleof] || ''; });
+}
 function renderMemo() {
   const boss = curBoss();
-  $('memo').hidden = !boss || (!editing() && !S.memo);
+  $('memo').hidden = !boss || (!editing() && !S.memo && !memoImgList().length);
+  renderMemoImgs(); renderRoles();
   $('memoBoss').textContent = boss ? `· ${boss.name}` : '';
   $('memoView').textContent = S.memo || '';
   const ta = $('memoText');
@@ -299,13 +322,17 @@ function selectBoard(raid, boss, phase, fromUser) {
   S.phase = ph.find(p => p.id === phase)?.id || ph[0]?.id || null;
   S.sel = null; S.undo = []; S.redo = [];
   if (S.unsubBoard) { S.unsubBoard(); S.unsubBoard = null; }
-  if (S.unsubMemo && S.memoBoss !== S.boss) { S.unsubMemo(); S.unsubMemo = null; }
+  if (S.unsubMemo && S.memoBoss !== S.boss) { S.unsubMemo.forEach(u => u()); S.unsubMemo = null; }
   if (S.boss && S.memoBoss !== S.boss) {
-    const mb = S.boss; S.memoBoss = mb; S.memo = '';
-    clearTimeout(S.memoT); $('memoState').textContent = '';
-    S.unsubMemo = S.store.sub(`boards/${mb}/memo`, v => { if (S.memoBoss !== mb) return; S.memo = v || ''; renderMemo(); });
+    const mb = S.boss; S.memoBoss = mb; S.rolesBoss = mb; S.memo = ''; S.memoImgs = {}; S.roles = {};
+    clearTimeout(S.memoT); $('memoState').textContent = ''; $('rolesState').textContent = '';
+    S.unsubMemo = [
+      S.store.sub(`boards/${mb}/memo`, v => { if (S.memoBoss !== mb) return; S.memo = v || ''; renderMemo(); }),
+      S.store.sub(`boards/${mb}/memoImgs`, v => { if (S.memoBoss !== mb) return; S.memoImgs = v || {}; renderMemo(); }),
+      S.store.sub(`boards/${mb}/roles`, v => { if (S.memoBoss !== mb) return; S.roles = v || {}; renderRoles(); }),
+    ];
   }
-  if (!S.boss) { S.memoBoss = null; S.memo = ''; }
+  if (!S.boss) { S.memoBoss = null; S.memo = ''; S.memoImgs = {}; S.roles = {}; }
   S.board = { items: {} };
   if (S.boss && S.phase) {
     const path = bp();
@@ -512,11 +539,11 @@ function bindPalette() {
   });
 }
 
-async function loadImage(file) {
+async function loadImage(file, maxW = 1600, maxH = 1000) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    const k = Math.min(1, 1600 / img.width, 1000 / img.height);
+    const k = Math.min(1, maxW / img.width, maxH / img.height);
     const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     let q = 0.82, data = c.toDataURL('image/jpeg', q);
@@ -586,6 +613,42 @@ function bind() {
     if (ok) await write(() => S.store.remove(`raids/_roster/${id}`));
   });
   $('memoToggle').onclick = () => { const m = $('memo'), c = m.classList.toggle('collapsed'); $('memoToggle').setAttribute('aria-expanded', !c); try { localStorage.setItem('raid-memo-collapsed', c ? '1' : ''); } catch {} };
+  const addMemoImgs = async files => {
+    const mb = S.boss; if (!mb || !editing()) return;
+    const imgs = [...files].filter(f => f.type.startsWith('image/'));
+    if (!imgs.length) return;
+    if (memoImgList().length + imgs.length > 12) { toast('사진은 보스마다 12장까지 첨부할 수 있어요.'); return; }
+    toast('사진을 올리는 중…');
+    for (const f of imgs) {
+      try { const src = await loadImage(f, 1600, 1600); const id = S.store.id(); await write(() => S.store.set(`boards/${mb}/memoImgs/${id}`, { src, t: Date.now() })); }
+      catch { toast('사진을 읽지 못했어요.'); }
+    }
+    toast('사진을 첨부했어요.');
+  };
+  $('memoAttach').onclick = () => $('memoFile').click();
+  $('memoFile').onchange = e => { const f = [...e.target.files]; e.target.value = ''; addMemoImgs(f); };
+  $('memoText').addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.some(x => x.type.startsWith('image/'))) { e.preventDefault(); addMemoImgs(f); } });
+  $('memoBody').addEventListener('dragover', e => { if (editing() && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); $('memo').classList.add('drop-on'); } });
+  $('memoBody').addEventListener('dragleave', () => $('memo').classList.remove('drop-on'));
+  $('memoBody').addEventListener('drop', e => { $('memo').classList.remove('drop-on'); if (!editing() || !e.dataTransfer.files.length) return; e.preventDefault(); addMemoImgs(e.dataTransfer.files); });
+  $('memoImgs').addEventListener('click', async e => {
+    const v = e.target.closest('[data-viewimg]')?.dataset.viewimg, d = e.target.closest('[data-delimg]')?.dataset.delimg;
+    if (v) { const list = memoImgList(); S.viewIdx = list.findIndex(m => m.id === v); showImg(); }
+    if (d) { const ok = await ask({ title: '사진 삭제', text: '이 사진을 공략 메모에서 지울까요?', input: false, ok: '삭제' }); if (ok) await write(() => S.store.remove(`boards/${S.boss}/memoImgs/${d}`)); }
+  });
+  const showImg = () => { const list = memoImgList(); if (!list.length) return; S.viewIdx = (S.viewIdx + list.length) % list.length; $('imgViewImg').src = list[S.viewIdx].src; $('imgViewCount').textContent = list.length > 1 ? `${S.viewIdx + 1} / ${list.length}` : ''; $('imgPrev').hidden = $('imgNext').hidden = list.length < 2; if (!$('imgView').open) $('imgView').showModal(); };
+  $('imgPrev').onclick = e => { e.stopPropagation(); S.viewIdx--; showImg(); };
+  $('imgNext').onclick = e => { e.stopPropagation(); S.viewIdx++; showImg(); };
+  $('imgView').addEventListener('click', e => { if (!e.target.closest('#imgPrev,#imgNext')) $('imgView').close(); });
+  $('imgView').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { S.viewIdx--; showImg(); } if (e.key === 'ArrowRight') { S.viewIdx++; showImg(); } });
+  $('rolesToggle').onclick = () => { const m = $('roles'), c = m.classList.toggle('collapsed'); $('rolesToggle').setAttribute('aria-expanded', !c); try { localStorage.setItem('raid-roles-collapsed', c ? '' : '0'); } catch {} };
+  const roleT = {};
+  $('rolesList').addEventListener('input', e => {
+    const id = e.target.dataset.roleof; if (!id) return;
+    const mb = S.boss, v = e.target.value.slice(0, 80);
+    S.roles = { ...S.roles, [id]: v }; $('rolesState').textContent = '저장 중…'; clearTimeout(roleT[id]);
+    roleT[id] = setTimeout(async () => { await write(() => S.store.set(`boards/${mb}/roles/${id}`, v.trim() ? v : null)); if (S.rolesBoss === mb) $('rolesState').textContent = '저장됨'; }, 600);
+  });
   $('memoText').addEventListener('input', () => {
     const mb = S.boss, v = $('memoText').value.slice(0, 5000); S.memo = v; $('memoView').textContent = v;
     $('memoState').textContent = '저장 중…'; clearTimeout(S.memoT);
@@ -801,7 +864,7 @@ async function main() {
   const right = document.querySelector('.top-right');
   $('modeChip').insertAdjacentHTML('beforebegin', '<label class="mode-chip" id="followWrap" title="공대장이 보고 있는 보스·페이즈로 자동 이동"><input type="checkbox" id="followBox" checked> 공대장 화면 따라가기</label>');
   $('followBox').onchange = e => setFollow(e.target.checked);
-  try { S.palTab = localStorage.getItem('raid-pal-tab') || null; if (localStorage.getItem('raid-memo-collapsed')) { $('memo').classList.add('collapsed'); $('memoToggle').setAttribute('aria-expanded', 'false'); } } catch {}
+  try { S.palTab = localStorage.getItem('raid-pal-tab') || null; if (localStorage.getItem('raid-memo-collapsed')) { $('memo').classList.add('collapsed'); $('memoToggle').setAttribute('aria-expanded', 'false'); } if (localStorage.getItem('raid-roles-collapsed') !== '0') { $('roles').classList.add('collapsed'); $('rolesToggle').setAttribute('aria-expanded', 'false'); } } catch {}
   const chip = $('modeChip');
   if (S.store.mode === 'test') { chip.textContent = '테스트 모드'; chip.classList.add('is-test'); $('syncNote').textContent = '실시간 저장소가 연결되지 않아 이 브라우저에만 저장됩니다.'; }
   else { chip.textContent = '● 실시간'; $('syncNote').textContent = '고친 내용은 자동으로 저장되고, 이 방을 보는 사람 모두에게 바로 반영됩니다.'; }
@@ -814,7 +877,7 @@ async function main() {
     if (first) { first = false; renderTeam(); selectBoard(RAIDS.some(r => r.id === hr) ? hr : RAIDS[0].id, hb, hp); return; }
     if (S.boss && !curBoss()) { selectBoard(S.raid); return; }
     if (S.boss && !phasesOf(curBoss()).some(p => p.id === S.phase)) { selectBoard(S.raid, S.boss); return; }
-    renderAll(); renderTeam();
+    renderAll(); renderTeam(); renderRoles();
   });
   S.store.sub('live', v => { S.live = v; if (v && S.follow && !editing() && (v.raid !== S.raid || v.boss !== S.boss || v.phase !== S.phase)) selectBoard(v.raid, v.boss, v.phase); });
   if (S.store.isEditor()) setEditing(true);
