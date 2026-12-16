@@ -374,6 +374,55 @@ function sendDrag(id, patch) {
   if (now - lastSend > 90) go(); else pendingSend = setTimeout(go, 90);
 }
 
+const VIEW = { x: 0, y: 0, w: 1600 };
+const MAXZ = 5;
+function applyView() {
+  VIEW.w = Math.max(1600 / MAXZ, Math.min(1600, VIEW.w));
+  const h = VIEW.w * 0.625;
+  VIEW.x = Math.max(0, Math.min(1600 - VIEW.w, VIEW.x)); VIEW.y = Math.max(0, Math.min(1000 - h, VIEW.y));
+  $('board').setAttribute('viewBox', `${VIEW.x.toFixed(1)} ${VIEW.y.toFixed(1)} ${VIEW.w.toFixed(1)} ${h.toFixed(1)}`);
+  const z = Math.round(1600 / VIEW.w * 100);
+  $('zoomVal').textContent = z + '%';
+  $('board').classList.toggle('zoomed', z > 100);
+}
+function zoomAt(f, cx = VIEW.x + VIEW.w / 2, cy = VIEW.y + VIEW.w * 0.3125) {
+  const nw = Math.max(1600 / MAXZ, Math.min(1600, VIEW.w / f)), k = nw / VIEW.w;
+  VIEW.x = cx - (cx - VIEW.x) * k; VIEW.y = cy - (cy - VIEW.y) * k; VIEW.w = nw; applyView();
+}
+function rawPoint(evt) {
+  const svg = $('board'), pt = svg.createSVGPoint(); pt.x = evt.clientX; pt.y = evt.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse()); return [p.x, p.y];
+}
+function startPan(e) {
+  $('board').setPointerCapture(e.pointerId);
+  S.pan = { sx: e.clientX, sy: e.clientY, x: VIEW.x, y: VIEW.y, ppu: $('board').getScreenCTM().a, moved: false };
+  $('board').classList.add('panning');
+}
+function bindZoom() {
+  const board = $('board');
+  board.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = rawPoint(e); zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), x, y); }, { passive: false });
+  board.addEventListener('pointerdown', e => {
+    const empty = !e.target.closest('[data-id],[data-handle]');
+    if (e.button === 1 || S.space || (e.button === 0 && empty && (!editing() || S.tool === 'select'))) { if (e.button === 1) e.preventDefault(); startPan(e); if (e.button === 1 || S.space || !editing()) e.stopImmediatePropagation(); }
+  }, true);
+  board.addEventListener('pointermove', e => {
+    if (!S.pan) return;
+    const dx = e.clientX - S.pan.sx, dy = e.clientY - S.pan.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 3) S.pan.moved = true;
+    if (!S.pan.moved) return;
+    VIEW.x = S.pan.x - dx / S.pan.ppu; VIEW.y = S.pan.y - dy / S.pan.ppu; applyView();
+    e.stopImmediatePropagation();
+  }, true);
+  const end = () => { if (S.pan) { S.pan = null; $('board').classList.remove('panning'); } };
+  board.addEventListener('pointerup', end); board.addEventListener('pointercancel', end);
+  $('zoomIn').onclick = () => zoomAt(1.25);
+  $('zoomOut').onclick = () => zoomAt(1 / 1.25);
+  $('zoomFit').onclick = () => { VIEW.x = 0; VIEW.y = 0; VIEW.w = 1600; applyView(); };
+  window.addEventListener('keydown', e => { if (e.code === 'Space' && !e.target.closest('input,textarea,dialog,select')) { if (!S.space) { S.space = true; board.classList.add('can-pan'); } e.preventDefault(); } });
+  window.addEventListener('keyup', e => { if (e.code === 'Space') { S.space = false; board.classList.remove('can-pan'); } });
+  applyView();
+}
+
 function onBoardDown(e) {
   if (!editing() || !S.boss) return;
   const p = svgPoint(e), target = e.target.closest('[data-id],[data-handle]');
@@ -384,7 +433,7 @@ function onBoardDown(e) {
       const id = target.dataset.id, v = S.board.items[id];
       S.sel = id; renderSelection();
       S.drag = { id, mode: 'move', start: p, orig: clone(v), snap: snapshot(), moved: false };
-    } else { S.sel = null; renderSelection(); }
+    } else { S.selPending = true; }
     return;
   }
   if (S.tool === 'text') return;
@@ -415,6 +464,7 @@ function onBoardMove(e) {
 
 async function onBoardUp(e) {
   const d = S.drag; S.drag = null;
+  if (S.selPending) { S.selPending = false; if (!S.pan?.moved) { S.sel = null; renderSelection(); } }
   if (!editing() || !S.boss) return;
   const p = svgPoint(e);
   if (S.tool === 'text' && !d) {
@@ -768,7 +818,7 @@ async function main() {
   });
   S.store.sub('live', v => { S.live = v; if (v && S.follow && !editing() && (v.raid !== S.raid || v.boss !== S.boss || v.phase !== S.phase)) selectBoard(v.raid, v.boss, v.phase); });
   if (S.store.isEditor()) setEditing(true);
-  bindPalette();
+  bindPalette(); bindZoom();
   window.addEventListener('hashchange', () => { const [r, b, p] = location.hash.slice(1).split('/'); if (r !== S.raid || b !== S.boss || p !== S.phase) selectBoard(r || RAIDS[0].id, b, p, true); });
 }
 main();
