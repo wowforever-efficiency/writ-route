@@ -62,6 +62,17 @@
         <button class="tool" id="clearBtn" title="이 페이즈 비우기">⌫<span>비우기</span></button>
       </div>
     </div>
+    <div class="rec-bar" id="recBar" hidden>
+      <button type="button" class="rec-btn edit-only" id="recBtn">⏺ 녹화</button>
+      <button type="button" class="tool rec-play" id="playBtn" title="재생 / 일시정지">▶</button>
+      <button type="button" class="tool" id="rewBtn" title="처음으로 (원래 배치로)">⏮</button>
+      <span class="rec-time" id="recTime">0:00 / 0:00</span>
+      <input type="range" id="recSeek" min="0" max="1000" value="0" aria-label="재생 위치">
+      <select id="recSpeed" aria-label="재생 속도"><option value="0.5">0.5배</option><option value="1" selected>1배</option><option value="1.5">1.5배</option><option value="2">2배</option></select>
+      <label class="rec-loop"><input type="checkbox" id="recLoop"> 반복</label>
+      <button type="button" class="tool edit-only" id="recDel" title="녹화 지우기 (아이콘을 고른 뒤 누르면 그 아이콘만)">🗑</button>
+      <span class="rec-hint" id="recHint"></span>
+    </div>
     <div class="board-wrap" id="boardWrap">
       <svg id="board" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid meet" aria-label="작전판">
         <defs id="defs"></defs>

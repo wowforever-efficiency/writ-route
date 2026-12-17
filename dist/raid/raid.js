@@ -187,6 +187,7 @@ function renderBoard() {
   const bg = $('bgImage');
   if (S.board?.bg) bg.setAttribute('href', S.board.bg); else bg.removeAttribute('href');
   renderSelection(); syncTeam(); syncSize();
+  if (R.active || R.on) applyFrame(); renderRecBar();
   const empty = !S.boss ? (bossesOf(S.raid).length ? '왼쪽에서 보스를 고르세요.' : (editing() ? '왼쪽의 ＋로 보스를 추가하세요.' : '공대장이 아직 작전을 그리지 않았어요.')) : '';
   $('emptyNote').textContent = empty;
 }
@@ -324,6 +325,8 @@ function setHash() {
 }
 
 function selectBoard(raid, boss, phase, fromUser) {
+  if (R.on) stopRec();
+  R.playing = false; R.active = false; R.t = 0; cancelAnimationFrame(R.raf);
   if (fromUser && !editing() && S.follow) setFollow(false);
   S.raid = raid;
   const bosses = bossesOf(raid);
@@ -359,6 +362,7 @@ function setFollow(on) {
 }
 
 function setEditing(on) {
+  if (!on && R.on) stopRec();
   document.body.classList.toggle('editing', on);
   $('editBtn').textContent = on ? '✓ 편집 중' : '🔒 편집하기';
   $('editBtn').classList.toggle('is-editing', on);
@@ -405,6 +409,140 @@ async function restore(stack, other) {
 }
 
 let lastSend = 0, pendingSend = null;
+
+const REC_MAX = 120000, REC_STEP = 50;
+const R = { on: false, t0: 0, take: null, base: null, active: false, playing: false, t: 0, speed: 1, loop: false, last: 0, raf: 0 };
+const recData = () => S.board?.rec || null;
+const recTracks = () => recData()?.tracks || {};
+const recDur = () => recData()?.dur || 0;
+const fmtT = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+function trackOf(id) {
+  if (R.on && R.take?.[id]) return R.take[id];
+  const t = recTracks()[id];
+  return Array.isArray(t) ? t : t ? Object.values(t) : null;
+}
+function posAt(tr, t) {
+  if (!tr?.length || t < tr[0][0]) return null;
+  if (t >= tr[tr.length - 1][0]) return tr[tr.length - 1];
+  let lo = 0, hi = tr.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (tr[m][0] <= t) lo = m; else hi = m; }
+  const a = tr[lo], b = tr[hi], k = (t - a[0]) / Math.max(1, b[0] - a[0]);
+  return [t, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+}
+function applyFrame() {
+  const trails = $('trails');
+  if (!R.active && !R.on) { trails.innerHTML = ''; return; }
+  const t = R.t, ids = new Set([...Object.keys(recTracks()), ...Object.keys(R.take || {})]);
+  let tr = '';
+  for (const id of ids) {
+    const it = S.board?.items?.[id]; if (!it || isShape(it)) continue;
+    const track = trackOf(id); if (!track?.length) continue;
+    const live = R.on && R.take?.[id];
+    const upto = live ? track : track.filter(p => p[0] <= t);
+    const p = live ? null : posAt(track, t);
+    if (upto.length > 1) tr += `<polyline class="trail" points="${upto.map(q => `${Math.round(q[1])},${Math.round(q[2])}`).join(' ')}${p ? ` ${Math.round(p[1])},${Math.round(p[2])}` : ''}"/>`;
+    if (!p) continue;
+    const el = $('items').querySelector(`[data-id="${id}"]`);
+    if (el) el.setAttribute('transform', `translate(${Math.round(p[1])},${Math.round(p[2])}) scale(${scaleOf(it)})`);
+  }
+  trails.innerHTML = tr;
+}
+function renderRecBar() {
+  const bar = $('recBar'); if (!bar) return;
+  const dur = R.on ? REC_MAX : recDur(), has = recDur() > 0;
+  bar.hidden = !S.boss || !S.phase || (!editing() && !has);
+  bar.classList.toggle('is-rec', R.on);
+  $('recBtn').textContent = R.on ? '⏹ 녹화 끝내기' : (has ? '⏺ 덧입혀 녹화' : '⏺ 녹화');
+  $('playBtn').textContent = R.playing ? '⏸' : '▶';
+  $('playBtn').disabled = R.on || !has; $('rewBtn').disabled = R.on || !has; $('recSeek').disabled = R.on || !has; $('recDel').disabled = R.on || !has;
+  $('recTime').textContent = R.on ? `⏺ ${fmtT(R.t)} / ${fmtT(REC_MAX)}` : `${fmtT(R.active ? R.t : 0)} / ${fmtT(dur)}`;
+  if (document.activeElement !== $('recSeek')) $('recSeek').value = dur ? Math.round((R.active || R.on ? R.t : 0) / dur * 1000) : 0;
+  $('recHint').textContent = R.on ? '아이콘을 끌어서 움직이세요. 끝내면 저장돼요.' : (!has && editing() ? '녹화를 누르고 아이콘을 끌면 움직임이 시간과 함께 기록돼요.' : (has && editing() ? '덧입혀 녹화하면 기존 움직임을 재생하면서 다른 아이콘을 더 녹화할 수 있어요.' : ''));
+}
+function recLoop(now) {
+  const dt = Math.min(100, now - R.last); R.last = now;
+  if (R.on) {
+    R.t = now - R.t0;
+    if (R.t >= REC_MAX) { stopRec(); return; }
+  } else if (R.playing) {
+    R.t += dt * R.speed;
+    const D = recDur();
+    if (R.t >= D) { if (R.loop && D > 0) R.t %= D; else { R.t = D; R.playing = false; } }
+  }
+  applyFrame(); renderRecBar();
+  if (R.on || R.playing) R.raf = requestAnimationFrame(recLoop);
+}
+function kick() { cancelAnimationFrame(R.raf); R.last = performance.now(); R.raf = requestAnimationFrame(recLoop); }
+function playRec() {
+  if (R.on || !recDur()) return;
+  if (!R.active || R.t >= recDur()) R.t = 0;
+  R.active = true; R.playing = true; S.sel = null; renderSelection(); kick();
+}
+function pauseRec() { R.playing = false; cancelAnimationFrame(R.raf); renderRecBar(); }
+function resetRec() {
+  cancelAnimationFrame(R.raf); R.playing = false; R.active = false; R.t = 0;
+  if (S.board) renderBoard(); else applyFrame();
+  renderRecBar();
+}
+function startRec() {
+  if (!editing() || !S.boss || !S.phase) return;
+  resetRec();
+  R.base = {}; for (const [id, v] of Object.entries(S.board.items || {})) if (!isShape(v)) R.base[id] = { x: v.x, y: v.y };
+  R.take = {}; R.on = true; R.active = true; R.t = 0; R.t0 = performance.now(); R.path = bp();
+  setTool('select'); S.sel = null; renderSelection();
+  toast('녹화를 시작했어요. 아이콘을 끌어서 움직이세요.');
+  kick();
+}
+async function stopRec(discard) {
+  if (!R.on) return;
+  const elapsed = Math.min(REC_MAX, Math.round(performance.now() - R.t0)), take = R.take, path = R.path;
+  R.on = false; cancelAnimationFrame(R.raf);
+  for (const [id, b] of Object.entries(R.base || {})) if (S.board.items?.[id]) Object.assign(S.board.items[id], b);
+  R.take = null; R.base = null;
+  const fresh = Object.fromEntries(Object.entries(take || {}).filter(([, v]) => v.length > 1));
+  if (discard || !Object.keys(fresh).length) { resetRec(); if (!discard) toast('움직인 아이콘이 없어서 저장하지 않았어요.'); return; }
+  const last = Math.max(...Object.values(fresh).map(v => v[v.length - 1][0]));
+  const rec = { dur: Math.max(recDur(), Math.min(elapsed, last + 500)), tracks: { ...recTracks(), ...fresh } };
+  if (path === bp()) S.board.rec = rec;
+  resetRec();
+  await write(() => S.store.set(`${path}/rec`, rec), `녹화를 저장했어요. ▶ 재생으로 확인해 보세요.`);
+}
+function recPoint(id, x, y, force) {
+  if (!R.on) return;
+  const it = S.board.items[id]; if (!it || isShape(it)) return;
+  const t = Math.round((performance.now() - R.t0) / 10) * 10, arr = R.take[id] || (R.take[id] = []), last = arr[arr.length - 1];
+  if (!force && last && t - last[0] < REC_STEP) return;
+  if (last && last[0] === t) arr.pop();
+  arr.push([t, Math.round(x), Math.round(y)]);
+}
+function bindRec() {
+  const g = document.createElementNS(NS, 'g'); g.id = 'trails'; $('items').before(g);
+  $('recBtn').onclick = () => R.on ? stopRec() : startRec();
+  $('playBtn').onclick = () => R.playing ? pauseRec() : playRec();
+  $('rewBtn').onclick = () => resetRec();
+  $('recSeek').addEventListener('input', e => { if (R.on || !recDur()) return; R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(e.target.value) / 1000 * recDur(); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); });
+  $('recSpeed').onchange = e => { R.speed = Number(e.target.value) || 1; };
+  $('recLoop').onchange = e => { R.loop = e.target.checked; };
+  $('recDel').onclick = async () => {
+    if (!recDur()) return;
+    const sel = S.sel && recTracks()[S.sel] ? S.sel : null, path = bp();
+    if (sel) {
+      const ok = await ask({ title: '이 아이콘의 녹화 지우기', text: '선택한 아이콘의 움직임만 지워요. 다른 아이콘의 녹화는 그대로예요.', input: false, ok: '지우기' });
+      if (!ok) return;
+      const left = { ...recTracks() }; delete left[sel];
+      resetRec();
+      await write(() => S.store.set(`${path}/rec`, Object.keys(left).length ? { dur: recDur(), tracks: left } : null), '녹화를 지웠어요.');
+    } else {
+      const ok = await ask({ title: '녹화 전체 지우기', text: '이 페이즈의 움직임 녹화를 모두 지워요. 아이콘 하나만 지우려면 그 아이콘을 먼저 누른 뒤 🗑를 누르세요.', input: false, ok: '모두 지우기' });
+      if (!ok) return;
+      resetRec();
+      await write(() => S.store.set(`${path}/rec`, null), '녹화를 지웠어요.');
+    }
+  };
+  window.addEventListener('keydown', e => { if (e.key === 'Escape' && R.on) stopRec(); });
+}
+
 function sendDrag(id, patch) {
   const now = Date.now();
   clearTimeout(pendingSend);
@@ -464,6 +602,15 @@ function bindZoom() {
 function onBoardDown(e) {
   if (!editing() || !S.boss) return;
   const p = svgPoint(e), target = e.target.closest('[data-id],[data-handle]');
+  if (R.active && !R.on) resetRec();
+  if (R.on) {
+    const id = target?.dataset.id, v = id && S.board.items[id];
+    if (!v || isShape(v)) return;
+    $('board').setPointerCapture(e.pointerId);
+    S.drag = { id, mode: 'move', start: p, orig: clone(v), snap: snapshot(), moved: false, rec: true };
+    recPoint(id, v.x, v.y, true);
+    return;
+  }
   $('board').setPointerCapture(e.pointerId);
   if (S.tool === 'select') {
     if (target?.dataset.handle && S.sel) { S.drag = { id: S.sel, mode: 'radius', snap: snapshot() }; return; }
@@ -488,7 +635,8 @@ function onBoardMove(e) {
     let patch;
     if (v.k === 'circle' || !isShape(v)) patch = { x: Math.round(d.orig.x + dx), y: Math.round(d.orig.y + dy) };
     else patch = { pts: d.orig.pts.map(q => [Math.round(q[0] + dx), Math.round(q[1] + dy)]) };
-    Object.assign(v, patch); d.patch = patch; renderBoard(); sendDrag(d.id, patch);
+    Object.assign(v, patch); d.patch = patch; renderBoard();
+    if (d.rec) recPoint(d.id, v.x, v.y); else sendDrag(d.id, patch);
   } else if (d.mode === 'radius') {
     const v = S.board.items[d.id]; v.r = Math.max(15, Math.round(Math.hypot(p[0] - v.x, p[1] - v.y))); d.patch = { r: v.r }; d.moved = true; renderBoard(); sendDrag(d.id, d.patch);
   } else if (d.mode === 'draw') {
@@ -511,6 +659,7 @@ async function onBoardUp(e) {
     return;
   }
   if (!d) return;
+  if (d.rec) { const v = S.board.items[d.id]; if (v) recPoint(d.id, v.x, v.y, true); return; }
   if (d.mode === 'move' || d.mode === 'radius') {
     clearTimeout(pendingSend);
     if (d.moved && d.patch) { S.undo.push(d.snap); S.redo = []; await write(() => S.store.update(`${bp()}/items/${d.id}`, d.patch)); }
@@ -919,7 +1068,7 @@ async function main() {
   });
   S.store.sub('live', v => { S.live = v; if (v && S.follow && !editing() && (v.raid !== S.raid || v.boss !== S.boss || v.phase !== S.phase)) selectBoard(v.raid, v.boss, v.phase); });
   if (S.store.isEditor()) setEditing(true);
-  bindPalette(); bindZoom();
+  bindPalette(); bindZoom(); bindRec();
   window.addEventListener('hashchange', () => { const [r, b, p] = location.hash.slice(1).split('/'); if (r !== S.raid || b !== S.boss || p !== S.phase) selectBoard(r || RAIDS[0].id, b, p, true); });
 }
 main();
