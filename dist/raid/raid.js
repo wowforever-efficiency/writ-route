@@ -518,7 +518,7 @@ function recPoint(id, x, y, force) {
   arr.push([t, Math.round(x), Math.round(y)]);
 }
 
-const LG = { api: null, enc: [], tab: 'top', kills: [], page: 1, busy: false };
+const LG = { api: null, enc: [], tab: 'top', kills: [], page: 1, busy: false, last: {} };
 const ROLE_KO = { tank: '탱커', heal: '힐러', melee: '근접 딜러', ranged: '원거리 딜러' };
 function logApi() { if (!LG.api && window.RAID_LOGS_API) LG.api = makeApi(window.RAID_LOGS_API); return LG.api; }
 function logStatus(msg, err) { const el = $('logStatus'); el.textContent = msg || ''; el.classList.toggle('is-err', !!err); }
@@ -546,18 +546,46 @@ function setLogTab(t) {
   LG.tab = t;
   document.querySelectorAll('[data-logtab]').forEach(b => b.classList.toggle('is-on', b.dataset.logtab === t));
   document.querySelectorAll('[data-logpane]').forEach(p => { p.hidden = p.dataset.logpane !== t; });
-  $('logEncRow').hidden = t === 'url';
+  $('logEncRow').hidden = t === 'url'; $('logFilter').hidden = t === 'url';
   logStatus('');
+}
+function teamComp() {
+  const c = { tank: 0, heal: 0, melee: 0, ranged: 0 };
+  teamList().forEach(m => { if (c[m.role] != null) c[m.role]++; });
+  return c.tank + c.heal + c.melee + c.ranged ? c : null;
+}
+function killOk(k) {
+  if ($('logNoDeath').checked && k.deaths > 0) return false;
+  const c = $('logLikeUs').checked && teamComp();
+  if (c) { if (Math.abs(k.comp.tank - c.tank) > 1 || Math.abs(k.comp.heal - c.heal) > 1) return false; if (Math.abs((k.comp.melee + k.comp.ranged) - (c.melee + c.ranged)) > 3) return false; }
+  return true;
+}
+async function startPage(enc) {
+  const lv = $('logLevel').value;
+  if (lv !== 'mid') return 1;
+  if (!LG.last[enc]) { logStatus('순위 전체 길이를 확인하는 중…'); LG.last[enc] = await logApi().lastPage(enc); }
+  return Math.max(1, Math.ceil(LG.last[enc] / 2));
+}
+async function fetchKills(enc, want) {
+  const metric = $('logLevel').value === 'safe' ? 'execution' : 'speed', out = [];
+  for (let tries = 0; tries < 5 && out.length < want; tries++) {
+    const list = await logApi().topKills(enc, LG.page, metric);
+    LG.page++;
+    out.push(...list.filter(killOk));
+    if (!list.more) { LG.done = true; break; }
+  }
+  return out;
 }
 async function showKills(more) {
   const enc = encChosen(); if (!enc) return;
-  if (!more) { LG.page = 1; LG.kills = []; }
-  logStatus('상위 킬 기록을 불러오는 중…');
+  if (!more) { LG.kills = []; LG.done = false; }
+  logStatus('킬 기록을 불러오는 중…');
   try {
-    const list = await logApi().topKills(enc, LG.page);
-    LG.kills = LG.kills.concat(list); LG.page++;
-    $('logKills').innerHTML = LG.kills.map((k, i) => `<li><span class="rank">${i + 1}</span><span class="who"><b>${esc(k.guild || '(길드 없음)')}</b><small>${esc(k.region)} · ${k.size || '?'}인 · 사망 ${k.deaths ?? 0}</small></span><span class="comp">탱${k.comp.tank} 힐${k.comp.heal} 근${k.comp.melee} 원${k.comp.ranged}</span><b class="dur">${fmtDur(k.duration)}</b><button type="button" class="btn" data-logimport="${i}">가져오기</button></li>`).join('') + (list.length ? `<li class="more"><button type="button" class="btn ghost" id="logMore">더 보기</button></li>` : '');
-    logStatus(LG.kills.length ? '가져오면 이 보스에 새 페이즈로 추가되고, ▶ 재생으로 움직임을 볼 수 있어요.' : '아직 이 보스의 킬 기록이 없어요.');
+    if (!more) LG.page = await startPage(enc);
+    const list = await fetchKills(enc, 10);
+    LG.kills = LG.kills.concat(list);
+    $('logKills').innerHTML = LG.kills.map((k, i) => `<li><span class="rank" title="전체 순위">${k.rank}위</span><span class="who"><b>${esc(k.guild || '(길드 없음)')}</b><small>${esc(k.region)} · ${k.size || '?'}인 · 사망 ${k.deaths ?? 0}</small></span><span class="comp">탱${k.comp.tank} 힐${k.comp.heal} 근${k.comp.melee} 원${k.comp.ranged}</span><b class="dur">${fmtDur(k.duration)}</b><button type="button" class="btn" data-logimport="${i}">가져오기</button></li>`).join('') + (!LG.done ? `<li class="more"><button type="button" class="btn ghost" id="logMore">더 보기</button></li>` : '');
+    logStatus(LG.kills.length ? '가져오면 이 보스에 새 페이즈로 추가되고, ▶ 재생으로 움직임을 볼 수 있어요.' : '조건에 맞는 킬 기록이 없어요. 아래 조건을 풀어 보세요.');
   } catch (e) { logStatus('불러오지 못했어요: ' + e.message, true); }
 }
 async function importFight(code, fight, label) {
@@ -591,9 +619,10 @@ async function makeRecommend() {
   const n = Number($('recoN').value) || 5, [from, to] = $('recoWin').value.split('-').map(Number);
   LG.busy = true;
   try {
-    logStatus('상위 킬 기록을 찾는 중…');
-    const kills = (await logApi().topKills(enc, 1)).slice(0, n);
-    if (!kills.length) throw new Error('이 보스의 킬 기록이 없어요.');
+    logStatus('킬 기록을 찾는 중…');
+    LG.page = await startPage(enc); LG.done = false;
+    const kills = (await fetchKills(enc, n)).slice(0, n);
+    if (!kills.length) throw new Error('조건에 맞는 킬 기록이 없어요.');
     const logs = [];
     for (const [i, k] of kills.entries()) { logStatus(`로그 분석 중… (${i + 1}/${kills.length})`); try { logs.push(await logApi().fight(k.code, k.fight)); } catch {} }
     const R = buildRecommend(logs, { from: from * 1000, to: to ? to * 1000 : Infinity });
@@ -602,11 +631,12 @@ async function makeRecommend() {
     if (R.boss) add({ k: 'boss', x: R.boss.x, y: R.boss.y, label: logs[0]?.fight.name || '보스' });
     for (const role of ['tank', 'heal', 'melee', 'ranged']) { const r = R[role]; if (r) add({ k: 'tok', role, x: r.x, y: r.y, label: ROLE_KO[role] }); }
     const win = $('recoWin').selectedOptions[0].textContent;
-    await addLogPhase(`추천 위치 상위${logs.length}`, { items });
-    const lines = [`📍 추천 위치 — 워크래프트 로그 상위 ${logs.length}킬 기준 (${win})`, ...kills.slice(0, logs.length).map((k, i) => `${i + 1}. ${k.guild || '-'} ${fmtDur(k.duration)} (탱${k.comp.tank} 힐${k.comp.heal} 근${k.comp.melee} 원${k.comp.ranged})`)];
+    await addLogPhase(`추천 위치 ${logs.length}킬`, { items });
+    const lv = $('logLevel').selectedOptions[0].textContent;
+    const lines = [`📍 추천 위치 — 워크래프트 로그 ${lv} ${logs.length}킬 기준 (${win})`, ...kills.slice(0, logs.length).map(k => `${k.rank}위. ${k.guild || '-'} ${fmtDur(k.duration)} (탱${k.comp.tank} 힐${k.comp.heal} 근${k.comp.melee} 원${k.comp.ranged}, 사망 ${k.deaths ?? 0})`)];
     if (!S.memo) await write(() => S.store.set(`boards/${S.boss}/memo`, lines.join('\n')));
     $('logDlg').close();
-    toast(`상위 ${logs.length}킬 기준 추천 위치를 새 페이즈로 만들었어요.`);
+    toast(`${logs.length}킬 기준 추천 위치를 새 페이즈로 만들었어요.`);
   } catch (e) { logStatus('만들지 못했어요: ' + e.message, true); }
   LG.busy = false;
 }
@@ -615,6 +645,7 @@ function bindLogs() {
   $('logBtn').onclick = async () => {
     if (!S.boss) { toast('먼저 보스를 고르세요.'); return; }
     $('logBoss').textContent = curBoss()?.name || '';
+    const c = teamComp(); $('logLikeUs').disabled = !c; $('logLikeUsNote').textContent = c ? `(우리 공대: 탱${c.tank} 힐${c.heal} 딜${c.melee + c.ranged})` : '(우리 공대 탭에 공대원을 추가하면 쓸 수 있어요)'; if (!c) $('logLikeUs').checked = false;
     $('logDlg').showModal(); setLogTab(LG.tab);
     await loadEncounters();
     if (LG.tab === 'top') showKills();
@@ -622,6 +653,8 @@ function bindLogs() {
   $('logClose').onclick = () => $('logDlg').close();
   document.querySelector('.log-tabs').addEventListener('click', e => { const t = e.target.closest('[data-logtab]')?.dataset.logtab; if (t) { setLogTab(t); if (t === 'top') showKills(); } });
   $('logEnc').onchange = () => { if (LG.tab === 'top') showKills(); };
+  ['logLevel', 'logNoDeath', 'logLikeUs'].forEach(id => $(id).addEventListener('change', () => { try { localStorage.setItem('raid-log-filter', JSON.stringify({ lv: $('logLevel').value, nd: $('logNoDeath').checked, us: $('logLikeUs').checked })); } catch {} if (LG.tab === 'top') showKills(); }));
+  try { const f = JSON.parse(localStorage.getItem('raid-log-filter')); if (f) { $('logLevel').value = f.lv || 'mid'; $('logNoDeath').checked = f.nd !== false; $('logLikeUs').checked = !!f.us; } } catch {}
   $('logKills').addEventListener('click', e => {
     if (e.target.id === 'logMore') { showKills(true); return; }
     const i = e.target.closest('[data-logimport]')?.dataset.logimport; if (i == null) return;

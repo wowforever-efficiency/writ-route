@@ -16,10 +16,19 @@ export function makeApi(base) {
       const d = await call('query($z:Int!){ worldData{ zone(id:$z){ id name encounters{ id name } } } }', { z: zoneId });
       return d.worldData.zone?.encounters || [];
     },
-    async topKills(encounterId, page = 1) {
-      const d = await call('query($e:Int!,$p:Int){ worldData{ encounter(id:$e){ name fightRankings(metric: speed, page:$p) } } }', { e: encounterId, p: page });
+    async topKills(encounterId, page = 1, metric = 'speed') {
+      const m = metric === 'execution' ? 'execution' : 'speed';
+      const d = await call(`query($e:Int!,$p:Int){ worldData{ encounter(id:$e){ name fightRankings(metric: ${m}, page:$p) } } }`, { e: encounterId, p: page });
       const fr = d.worldData.encounter?.fightRankings;
-      return (fr?.rankings || []).map(r => ({ code: r.report.code, fight: r.report.fightID, duration: r.duration, guild: r.guild?.name || '', region: r.server?.region || '', size: r.size, deaths: r.deaths, comp: { tank: r.tanks, heal: r.healers, melee: r.melee, ranged: r.ranged } }));
+      const list = (fr?.rankings || []).map((r, i) => ({ rank: (page - 1) * 50 + i + 1, code: r.report.code, fight: r.report.fightID, duration: r.duration, guild: r.guild?.name || '', region: r.server?.region || '', size: r.size, deaths: r.deaths, damageTaken: r.damageTaken, comp: { tank: r.tanks, heal: r.healers, melee: r.melee, ranged: r.ranged } }));
+      list.more = !!fr?.hasMorePages;
+      return list;
+    },
+    async lastPage(encounterId) {
+      let lo = 1, hi = 1;
+      while (hi < 128) { const l = await this.topKills(encounterId, hi * 2); if (!l.length) { hi = hi * 2; break; } lo = hi * 2; if (!l.more) return lo; hi = lo; }
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; const l = await this.topKills(encounterId, mid); if (l.length) lo = mid; else hi = mid; }
+      return lo;
     },
     async fights(code) {
       const d = await call('query($c:String!){ reportData{ report(code:$c){ title fights(killType: Encounters){ id name encounterID kill startTime endTime fightPercentage } } } }', { c: code });

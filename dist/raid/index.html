@@ -165,19 +165,23 @@
 <dialog class="log-dlg" id="logDlg">
   <div class="log-head"><h3>📊 워크래프트 로그에서 가져오기 <small id="logBoss"></small></h3><button type="button" class="log-x" id="logClose" aria-label="닫기">✕</button></div>
   <div class="log-tabs" role="tablist">
-    <button type="button" class="pal-tab" data-logtab="top">🏆 상위 킬 타임랩스</button>
+    <button type="button" class="pal-tab" data-logtab="top">🎬 킬 타임랩스</button>
     <button type="button" class="pal-tab" data-logtab="url">🔗 로그 주소로</button>
     <button type="button" class="pal-tab" data-logtab="reco">📍 추천 위치</button>
   </div>
   <label class="log-enc" id="logEncRow">로그의 보스 <select id="logEnc"></select></label>
+  <div class="log-filter" id="logFilter">
+    <label class="log-enc">공대 수준 <select id="logLevel"><option value="mid">보통 공대 (순위 중간쯤)</option><option value="safe">안정적인 킬 (사망·받은 피해 적은 순)</option><option value="top">최상위 (가장 빠른 킬)</option></select></label>
+    <div class="log-checks"><label><input type="checkbox" id="logNoDeath" checked> 사망자 없는 킬만</label><label><input type="checkbox" id="logLikeUs"> 우리 공대와 비슷한 구성만 <small id="logLikeUsNote"></small></label></div>
+  </div>
   <div data-logpane="top"><ul class="log-list" id="logKills"></ul></div>
   <div data-logpane="url" hidden>
     <div class="log-url"><input type="text" id="logUrl" placeholder="https://ko.forever.warcraftlogs.com/reports/…"><button type="button" class="btn" id="logUrlGo">전투 목록</button></div>
     <ul class="log-list" id="logFights"></ul>
   </div>
   <div data-logpane="reco" hidden>
-    <p class="log-desc">빠르게 잡은 상위 킬 로그들에서 탱커·힐러·근접·원거리가 주로 서 있던 자리를 모아 추천 배치를 만들어요.</p>
-    <div class="log-reco"><label>기준 <select id="recoN"><option value="3">상위 3킬</option><option value="5" selected>상위 5킬</option><option value="10">상위 10킬</option></select></label>
+    <p class="log-desc">위에서 고른 수준과 조건에 맞는 킬 로그들에서 탱커·힐러·근접·원거리가 주로 서 있던 자리를 모아 추천 배치를 만들어요.</p>
+    <div class="log-reco"><label>기준 <select id="recoN"><option value="3">3킬</option><option value="5" selected>5킬</option><option value="10">10킬</option></select></label>
     <label>구간 <select id="recoWin"><option value="0-0">전투 전체</option><option value="0-15">풀링 후 15초</option><option value="15-60">15초~1분</option><option value="60-0">1분 이후</option></select></label>
     <button type="button" class="btn" id="recoGo">추천 위치 만들기</button></div>
   </div>
