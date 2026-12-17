@@ -19,7 +19,8 @@
         <div class="room-pop-head"><b id="roomPopName"></b><small id="roomPopId"></small></div>
         <button type="button" data-room-act="copy">🔗 방 링크 복사</button>
         <button type="button" data-room-act="rename" class="edit-only">✎ 공대 이름 바꾸기</button>
-        <button type="button" data-room-act="password" class="edit-only">🔑 편집 비밀번호 바꾸기</button>
+        <button type="button" data-room-act="password" id="pwItem" hidden>🔑 편집 비밀번호 바꾸기</button>
+        <p class="room-pop-note" id="pwNote" hidden>편집 비밀번호는 방을 만든 사람만 바꿀 수 있어요.</p>
         <button type="button" data-room-act="import" class="edit-only" id="importLegacy" hidden>📥 예전 작전판 가져오기</button>
         <button type="button" data-room-act="leave">⇄ 다른 방으로</button>
       </div>

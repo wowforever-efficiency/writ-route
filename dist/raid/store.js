@@ -33,10 +33,10 @@ function createMock() {
     async update(path, patch) { if (!can(path)) throw new Error('PERMISSION_DENIED'); for (const [k, v] of Object.entries(patch)) put(path + '/' + k, v); persist(); },
     async remove(path) { if (!can(path)) throw new Error('PERMISSION_DENIED'); put(path, null); persist(); },
     id() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
-    async createRoom(room, name, h) { if (get(`rooms/${room}/meta`)) throw new Error('exists'); put(`rooms/${room}`, { meta: { name, created: Date.now() }, pw: h, editors: { [UID]: h } }); persist(); },
+    async createRoom(room, name, h) { if (get(`rooms/${room}/meta`)) throw new Error('exists'); put(`rooms/${room}`, { meta: { name, created: Date.now() }, pw: h, editors: { [UID]: h }, owner: UID }); persist(); },
     async indexRoom(room, m) { put(`roomIndex/${room}`, { name: m.name, created: m.created || 0 }); persist(); },
     async claim(room, h) { if (get(`rooms/${room}/pw`) !== h) throw new Error('PERMISSION_DENIED'); put(`rooms/${room}/editors/${UID}`, h); persist(); },
-    async changePw(room, h) { if (!can(`rooms/${room}`)) throw new Error('PERMISSION_DENIED'); put(`rooms/${room}/pw`, h); put(`rooms/${room}/editors/${UID}`, h); persist(); },
+    async changePw(room, h, claim) { const o = get(`rooms/${room}/owner`); if (o && o !== UID) throw new Error('PERMISSION_DENIED'); put(`rooms/${room}/pw`, h); put(`rooms/${room}/editors/${UID}`, h); if (claim) put(`rooms/${room}/owner`, UID); persist(); },
   };
 }
 
@@ -58,10 +58,10 @@ async function createFirebase(config) {
     update: (path, patch) => dbm.update(r(path), patch),
     remove: path => dbm.remove(r(path)),
     id: () => dbm.push(r('ids')).key,
-    async createRoom(room, name, h) { const uid = await ensure(); await dbm.update(r(`rooms/${room}`), { meta: { name, created: Date.now() }, pw: h, [`editors/${uid}`]: h }); },
+    async createRoom(room, name, h) { const uid = await ensure(); await dbm.update(r(`rooms/${room}`), { meta: { name, created: Date.now() }, pw: h, [`editors/${uid}`]: h, owner: uid }); },
     async indexRoom(room, m) { await ensure(); await dbm.set(r(`roomIndex/${room}`), { name: m.name, created: m.created || 0 }); },
     async claim(room, h) { const uid = await ensure(); await dbm.set(r(`rooms/${room}/editors/${uid}`), h); },
-    async changePw(room, h) { const uid = await ensure(); await dbm.update(r(`rooms/${room}`), { pw: h, [`editors/${uid}`]: h }); },
+    async changePw(room, h, claim) { const uid = await ensure(); await dbm.update(r(`rooms/${room}`), { pw: h, [`editors/${uid}`]: h, ...(claim ? { owner: uid } : {}) }); },
   };
 }
 
@@ -81,7 +81,10 @@ function scope(base, room) {
     async login(pw) { try { await base.claim(room, await hashPw(room, pw)); mark(true); return true; } catch { return false; } },
     logout() { mark(false); },
     isEditor: () => editor,
-    async changePw(pw) { await base.changePw(room, await hashPw(room, pw)); mark(true); },
+    async changePw(pw, claim) { await base.changePw(room, await hashPw(room, pw), claim); mark(true); },
+    async owner() { try { return await base.get(`rooms/${room}/owner`); } catch { return null; } },
+    uid: () => base.uid(),
+    isAdmin() { try { const u = base.uid(); return !!u && localStorage.getItem('raid-fb-admin') === u; } catch { return false; } },
     async rename(name) { await base.set(`rooms/${room}/meta/name`, name); },
   };
 }

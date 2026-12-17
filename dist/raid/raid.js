@@ -854,7 +854,16 @@ function showLobby(base, msg) {
 function bindRoomMenu() {
   const pop = $('roomPop'), btn = $('roomBtn');
   const close = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
-  btn.onclick = e => { e.stopPropagation(); pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden)); };
+  btn.onclick = async e => {
+    e.stopPropagation(); pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden));
+    if (pop.hidden) return;
+    const owner = await S.store.owner(), me = S.store.uid(), admin = S.store.isAdmin();
+    S.pwClaim = !owner;
+    const can = admin || (editing() && (!owner || owner === me));
+    $('pwItem').hidden = !can;
+    $('pwNote').hidden = can || !editing();
+    $('pwItem').textContent = admin && owner !== me ? '🔑 편집 비밀번호 바꾸기 (관리자)' : '🔑 편집 비밀번호 바꾸기';
+  };
   document.addEventListener('click', e => { if (!e.target.closest('.room-menu')) close(); });
   pop.addEventListener('click', async e => {
     const act = e.target.closest('[data-room-act]')?.dataset.roomAct; if (!act) return;
@@ -873,7 +882,8 @@ function bindRoomMenu() {
       if (!p1) return; if (p1.length < 4) { toast('4자 이상으로 정해 주세요.'); return; }
       const p2 = await ask({ title: '한 번 더 입력', type: 'password', ok: '바꾸기' });
       if (p2 !== p1) { toast('두 비밀번호가 달라요.'); return; }
-      await write(() => S.store.changePw(p1), '편집 비밀번호를 바꿨어요.');
+      try { await S.store.changePw(p1, S.pwClaim && !S.store.isAdmin()); toast('편집 비밀번호를 바꿨어요.'); if (!editing()) setEditing(true); }
+      catch (err) { console.error(err); toast('비밀번호를 바꾸지 못했어요. 방을 만든 사람만 바꿀 수 있어요.'); }
     }
   });
 }

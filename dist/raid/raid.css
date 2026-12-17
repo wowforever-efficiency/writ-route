@@ -240,3 +240,4 @@ body.lobby-on .app,body.lobby-on .raid-tabs,body.lobby-on .top-right{display:non
 .admin-room-list b{font-size:14px}
 .admin-room-list span{font-size:12px;color:var(--gold2)}
 .admin-room-list small{font-size:11px;color:var(--muted)}
+.room-pop-note{margin:4px 10px 6px;font-size:11px;color:var(--muted);line-height:1.5}
