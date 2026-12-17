@@ -34,6 +34,7 @@ function createMock() {
     async remove(path) { if (!can(path)) throw new Error('PERMISSION_DENIED'); put(path, null); persist(); },
     id() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
     async createRoom(room, name, h) { if (get(`rooms/${room}/meta`)) throw new Error('exists'); put(`rooms/${room}`, { meta: { name, created: Date.now() }, pw: h, editors: { [UID]: h } }); persist(); },
+    async indexRoom(room, m) { put(`roomIndex/${room}`, { name: m.name, created: m.created || 0 }); persist(); },
     async claim(room, h) { if (get(`rooms/${room}/pw`) !== h) throw new Error('PERMISSION_DENIED'); put(`rooms/${room}/editors/${UID}`, h); persist(); },
     async changePw(room, h) { if (!can(`rooms/${room}`)) throw new Error('PERMISSION_DENIED'); put(`rooms/${room}/pw`, h); put(`rooms/${room}/editors/${UID}`, h); persist(); },
   };
@@ -58,6 +59,7 @@ async function createFirebase(config) {
     remove: path => dbm.remove(r(path)),
     id: () => dbm.push(r('ids')).key,
     async createRoom(room, name, h) { const uid = await ensure(); await dbm.update(r(`rooms/${room}`), { meta: { name, created: Date.now() }, pw: h, [`editors/${uid}`]: h }); },
+    async indexRoom(room, m) { await ensure(); await dbm.set(r(`roomIndex/${room}`), { name: m.name, created: m.created || 0 }); },
     async claim(room, h) { const uid = await ensure(); await dbm.set(r(`rooms/${room}/editors/${uid}`), h); },
     async changePw(room, h) { const uid = await ensure(); await dbm.update(r(`rooms/${room}`), { pw: h, [`editors/${uid}`]: h }); },
   };
@@ -104,5 +106,6 @@ export async function createStore() {
     room: room => scope(base, room),
     async legacy() { try { const raids = await base.get('raids'), boards = await base.get('boards'); return raids ? { raids, boards: boards || {} } : null; } catch { return null; } },
     subMeta: (room, cb) => base.sub(`rooms/${room}/meta`, cb),
+    indexRoom(room, m) { const k = `raid-indexed:${room}`; try { if (sessionStorage.getItem(k) === m.name) return; } catch {} base.indexRoom(room, m).then(() => { try { sessionStorage.setItem(k, m.name); } catch {} }, () => {}); },
   };
 }

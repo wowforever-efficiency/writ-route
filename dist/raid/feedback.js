@@ -44,6 +44,7 @@ async function firebaseApi(cfg) {
     remove: id => dbm.remove(r(`feedback/${id}`)),
     patch: (id, v) => dbm.update(r(`feedback/${id}`), v),
     async adminLogin(pw) { const u = await uid(); try { await dbm.set(r(`admins/${u}`), pw); return true; } catch { return false; } },
+    rooms: cb => dbm.onValue(r('roomIndex'), s => cb(s.val() || {}), () => cb(null)),
   };
 }
 
@@ -58,6 +59,7 @@ function mockApi() {
     async remove(id) { const v = load(); delete v[id]; save(v); },
     async patch(id, x) { const v = load(); Object.assign(v[id], x); for (const k in x) if (x[k] === null) delete v[id][k]; save(v); },
     async adminLogin(pw) { return pw === 'test'; },
+    rooms: cb => { const read = () => { try { return JSON.parse(localStorage.getItem('raid-board-mock2'))?.roomIndex || {}; } catch { return {}; } }; setTimeout(() => cb(read())); return () => {}; },
   };
 }
 
@@ -86,6 +88,23 @@ function render() {
   let more = document.querySelector('.fb-more');
   if (rows.length > S.shown) { if (!more) { more = document.createElement('button'); more.className = 'btn ghost fb-more'; more.type = 'button'; more.onclick = () => { S.shown += PAGE; render(); }; $('list').after(more); } more.textContent = `더 보기 (${rows.length - S.shown})`; }
   else more?.remove();
+}
+
+function renderRooms() {
+  const box = $('rooms');
+  if (!S.admin) { box.hidden = true; return; }
+  box.hidden = false;
+  if (S.roomData === null) { $('roomList').innerHTML = '<li class="fb-empty">방 목록을 불러오지 못했어요. Firebase 규칙이 최신인지 확인해 주세요.</li>'; $('roomCount').textContent = ''; return; }
+  const rooms = Object.entries(S.roomData || {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => (b.created || 0) - (a.created || 0));
+  $('roomCount').textContent = rooms.length;
+  const base = location.pathname.replace(/feedback\.html$/, '');
+  $('roomList').innerHTML = rooms.length ? rooms.map(r => `<li><a href="${base}?room=${encodeURIComponent(r.id)}" target="_blank" rel="noopener"><b>${esc(r.name)}</b><span class="room-id">?room=${esc(r.id)}</span><small>${r.created ? timeAgo(r.created) + ' 생성' : ''}</small></a></li>`).join('') : '<li class="fb-empty">아직 등록된 방이 없어요.</li>';
+}
+function watchRooms() {
+  if (S.unRooms) { S.unRooms(); S.unRooms = null; }
+  if (!S.admin) { renderRooms(); return; }
+  S.roomData = {}; renderRooms();
+  S.unRooms = S.api.rooms(v => { S.roomData = v; renderRooms(); });
 }
 
 function bind() {
@@ -128,10 +147,10 @@ function bind() {
     try { await S.api.patch(id, { status: e.target.value === 'new' ? null : e.target.value }); toast('상태를 바꿨어요.'); } catch { toast('바꾸지 못했어요.'); }
   });
   $('adminBtn').onclick = async () => {
-    if (S.admin) { S.admin = false; try { localStorage.removeItem('raid-fb-admin'); } catch {} $('adminBtn').textContent = '관리자'; render(); return; }
+    if (S.admin) { S.admin = false; try { localStorage.removeItem('raid-fb-admin'); } catch {} $('adminBtn').textContent = '관리자'; render(); watchRooms(); return; }
     const pw = await ask({ title: '관리자', text: '관리자 비밀번호를 입력하세요.', type: 'password', ok: '들어가기' });
     if (!pw) return;
-    if (await S.api.adminLogin(pw.toLowerCase())) { S.admin = true; try { localStorage.setItem('raid-fb-admin', S.api.me()); } catch {} $('adminBtn').textContent = '관리자 나가기'; toast('관리자 모드예요. 상태와 답변을 바꿀 수 있어요.'); render(); }
+    if (await S.api.adminLogin(pw.toLowerCase())) { S.admin = true; try { localStorage.setItem('raid-fb-admin', S.api.me()); } catch {} $('adminBtn').textContent = '관리자 나가기'; toast('관리자 모드예요. 상태와 답변을 바꿀 수 있어요.'); render(); watchRooms(); }
     else toast('비밀번호가 맞지 않아요.');
   };
 }
@@ -145,6 +164,7 @@ async function main() {
   if (back) $('backLink').href = back;
   bind();
   S.api.watch(v => { S.posts = v; render(); });
+  watchRooms();
   setInterval(render, 60000);
 }
 main();

@@ -880,7 +880,7 @@ async function main() {
   if (!meta) { showLobby(base, room ? `"${room}" 방을 찾지 못했어요.` : ''); return; }
   S.store = base.room(room); S.roomName = meta.name;
   rememberRoom(room, meta.name);
-  base.subMeta(room, m => { if (!m) return; S.roomName = m.name; $('roomName').textContent = m.name; $('roomPopName').textContent = m.name; document.title = `${m.name} — 공대 작전판`; rememberRoom(room, m.name); });
+  base.subMeta(room, m => { if (!m) return; base.indexRoom(room, m); S.roomName = m.name; $('roomName').textContent = m.name; $('roomPopName').textContent = m.name; document.title = `${m.name} — 공대 작전판`; rememberRoom(room, m.name); });
   $('roomPopId').textContent = `방 주소: ${room}`;
   renderAll();
   const right = document.querySelector('.top-right');
