@@ -60,9 +60,13 @@ function roster(log) {
     players.set(p.id, { id: p.id, name: p.name, cls, role: r, spec });
   });
   add(log.details.tanks, 'tank'); add(log.details.healers, 'heal'); add(log.details.dps, 'dps');
-  const npcIds = new Set((log.fight.enemyNPCs || []).map(n => n.id));
-  const npcs = log.actors.filter(a => a.type === 'NPC' && npcIds.has(a.id)).map(a => ({ id: a.id, name: a.name, boss: a.subType === 'Boss' || a.name === log.fight.name }));
-  if (!npcs.some(n => n.boss) && npcs.length) npcs[0].boss = true;
+  const npcIds = new Set((log.fight.enemyNPCs || []).map(n => n.id)), count = new Map();
+  for (const e of log.events) if (npcIds.has(e[1])) count.set(e[1], (count.get(e[1]) || 0) + 1);
+  const npcs = log.actors.filter(a => a.type === 'NPC' && npcIds.has(a.id) && (count.get(a.id) || 0) >= 15).map(a => ({ id: a.id, name: a.name, n: count.get(a.id), named: a.name === log.fight.name, sub: a.subType === 'Boss' }));
+  npcs.sort((a, b) => b.n - a.n);
+  const main = npcs.find(n => n.named) || npcs.find(n => n.sub) || npcs[0];
+  const maxN = main?.n || 0;
+  npcs.forEach(n => { n.boss = n === main || (n.sub && n.n >= maxN * 0.3); });
   return { players, npcs };
 }
 
@@ -132,7 +136,7 @@ export function buildRecommend(logs, opts = {}) {
   const pts = { boss: [], tank: [], heal: [], melee: [], ranged: [] };
   for (const log of logs) {
     const { players, npcs } = roster(log);
-    const boss = npcs.find(n => n.boss);
+    const boss = npcs.find(n => n.named) || npcs.find(n => n.boss);
     const ids = new Set([...players.keys(), ...(boss ? [boss.id] : [])]);
     const tracks = rawTracks(log, ids);
     for (const [id, tr] of tracks) {
