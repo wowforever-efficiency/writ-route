@@ -143,7 +143,8 @@ export function buildTimelapse(log, newId) {
   return { items, rec: { dur, tracks: rec }, casts: buildCasts(log, players, npcs), playerCount: players.size };
 }
 
-const SKIP_ALLY = /^(Auto Shot|Shoot|자동 사격|사격|Attack|공격)$/i;
+const SKIP_ALLY = /^(Auto Shot|Shoot|자동 사격|사격|Attack|공격|Melee|근접 공격|자동 공격|Auto Attack)$/i;
+const SKIP_ENEMY = /^(Melee|근접 공격|자동 공격|Auto Attack|Attack|공격)$/i;
 function buildCasts(log, players, npcs) {
   if (!log.casts?.length) return null;
   const abil = new Map((log.abilities || []).map(a => [a.gameID, a]));
@@ -161,6 +162,7 @@ function buildCasts(log, players, npcs) {
       const p = players.get(src);
       a.push([t, abOf(abId), acOf(src, [p.name.split(/\s+/)[0], p.cls || '', p.role])]);
     } else if (enemyIds.has(src)) {
+      if (SKIP_ENEMY.test(name)) continue;
       const n = actorsById.get(src);
       e.push([t, abOf(abId), acOf(src, [n?.name || '적', '', 'enemy'])]);
     }
