@@ -131,7 +131,7 @@ function bind() {
     if (S.admin) { S.admin = false; try { localStorage.removeItem('raid-fb-admin'); } catch {} $('adminBtn').textContent = '관리자'; render(); return; }
     const pw = await ask({ title: '관리자', text: '관리자 비밀번호를 입력하세요.', type: 'password', ok: '들어가기' });
     if (!pw) return;
-    if (await S.api.adminLogin(pw)) { S.admin = true; try { localStorage.setItem('raid-fb-admin', S.api.me()); } catch {} $('adminBtn').textContent = '관리자 나가기'; toast('관리자 모드예요. 상태와 답변을 바꿀 수 있어요.'); render(); }
+    if (await S.api.adminLogin(pw.toLowerCase())) { S.admin = true; try { localStorage.setItem('raid-fb-admin', S.api.me()); } catch {} $('adminBtn').textContent = '관리자 나가기'; toast('관리자 모드예요. 상태와 답변을 바꿀 수 있어요.'); render(); }
     else toast('비밀번호가 맞지 않아요.');
   };
 }
