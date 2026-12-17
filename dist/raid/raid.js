@@ -836,9 +836,19 @@ function bind() {
       return;
     }
     if (e.target.closest('#addPhase')) {
-      const ph = phasesOf(curBoss()), id = S.store.id();
-      await write(() => S.store.set(`raids/${S.raid}/bosses/${S.boss}/phases/${id}`, { name: `${ph.length + 1}페이즈`, order: (ph[ph.length - 1]?.order || 0) + 1 }));
-      selectBoard(S.raid, S.boss, id, true); return;
+      const ph = phasesOf(curBoss()), id = S.store.id(), prev = ph[ph.length - 1], boss = S.boss;
+      const src = prev ? (prev.id === S.phase ? clone(S.board) : (await boardsFor(boss))[prev.id]) : null;
+      const carry = {};
+      if (src?.items) carry.items = src.items;
+      if (src?.bg) carry.bg = src.bg;
+      if (src?.tokScale) carry.tokScale = src.tokScale;
+      await write(async () => {
+        await S.store.set(`raids/${S.raid}/bosses/${boss}/phases/${id}`, { name: `${ph.length + 1}페이즈`, order: (prev?.order || 0) + 1 });
+        if (Object.keys(carry).length) await S.store.set(`boards/${boss}/${id}`, carry);
+      });
+      selectBoard(S.raid, boss, id, true);
+      if (carry.items) toast(`${prev.name}의 아이콘을 그대로 가져왔어요. 필요 없으면 비우기를 누르세요.`);
+      return;
     }
     const ph = e.target.closest('[data-phase]')?.dataset.phase;
     if (ph && ph !== S.phase) selectBoard(S.raid, S.boss, ph, true);
