@@ -40,7 +40,7 @@ export function makeApi(base) {
       const rep = d.reportData.report; if (!rep?.fights?.length) throw new Error('전투를 찾지 못했어요.');
       const f = rep.fights[0];
       let encName = null;
-      try { const en = await call('query($e:Int!){ worldData{ encounter(id:$e){ name } } }', { e: f.encounterID }); encName = en.worldData.encounter?.name || null; } catch {}
+      try { const en = await call('query($e:Int!){ worldData{ encounter(id:$e){ name zone{ encounters{ id name } } } } }', { e: f.encounterID }); const ec = en.worldData.encounter; encName = ec?.zone?.encounters?.find(x => x.id === f.encounterID)?.name || ec?.name || null; } catch {}
       const events = [], casts = [];
       let start = f.startTime;
       for (let i = 0; i < 40 && start != null && start < f.endTime; i++) {
