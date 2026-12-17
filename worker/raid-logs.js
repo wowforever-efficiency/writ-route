@@ -1,6 +1,8 @@
-const HOSTS = ['https://forever.warcraftlogs.com', 'https://ko.forever.warcraftlogs.com', 'https://www.warcraftlogs.com'];
+const TOKEN_HOST = 'https://www.warcraftlogs.com';
+const HOSTS = ['https://forever.warcraftlogs.com', 'https://www.forever.warcraftlogs.com', 'https://ko.forever.warcraftlogs.com'];
 const ORIGINS = ['https://wowforever-efficiency.github.io', 'http://localhost:8790'];
 let token = null, tokenExp = 0, host = null;
+const ZQ = '{ worldData { zones { id name encounters { id name } } } }';
 
 function cors(req) {
   const o = req.headers.get('Origin') || '';
@@ -13,21 +15,21 @@ function cors(req) {
 }
 const json = (req, body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors(req), ...extra } });
 
-async function getToken(env, h) {
-  if (token && host === h && Date.now() < tokenExp - 60000) return token;
-  const r = await fetch(`${h}/oauth/token`, {
+async function getToken(env) {
+  if (token && Date.now() < tokenExp - 60000) return token;
+  const r = await fetch(`${TOKEN_HOST}/oauth/token`, {
     method: 'POST',
     headers: { Authorization: 'Basic ' + btoa(`${env.WCL_ID}:${env.WCL_SECRET}`), 'Content-Type': 'application/x-www-form-urlencoded' },
     body: 'grant_type=client_credentials',
   });
   if (!r.ok) throw new Error(`token ${r.status}`);
   const j = await r.json();
-  token = j.access_token; tokenExp = Date.now() + (j.expires_in || 3600) * 1000; host = h;
+  token = j.access_token; tokenExp = Date.now() + (j.expires_in || 3600) * 1000;
   return token;
 }
 
 async function gql(env, h, query, variables) {
-  const t = await getToken(env, h);
+  const t = await getToken(env);
   const r = await fetch(`${h}/api/v2/client`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
@@ -44,7 +46,7 @@ async function pickHost(env) {
   if (host) return host;
   const errors = [];
   for (const h of HOSTS) {
-    try { const j = await gql(env, h, '{ worldData { zones { id name } } }'); if (j.data?.worldData) return h; errors.push(`${h}: ${JSON.stringify(j.errors || j).slice(0, 120)}`); }
+    try { const j = await gql(env, h, ZQ); if (j.data?.worldData) { host = h; return h; } errors.push(`${h}: ${JSON.stringify(j.errors || j).slice(0, 120)}`); }
     catch (e) { errors.push(`${h}: ${e.message}`); }
   }
   throw new Error(errors.join(' | '));
@@ -61,6 +63,14 @@ export default {
     const url = new URL(req.url);
     if (!env.WCL_ID || !env.WCL_SECRET) return json(req, { error: 'WCL_ID / WCL_SECRET 비밀값이 설정되지 않았어요.' }, 500);
     try {
+      if (url.pathname === '/probe') {
+        const out = {};
+        for (const h of HOSTS) {
+          try { const j = await gql(env, h, ZQ); out[h] = j.data?.worldData ? { ok: true, zones: j.data.worldData.zones.map(z => `${z.id} ${z.name}`) } : { ok: false, res: JSON.stringify(j).slice(0, 300) }; }
+          catch (e) { out[h] = { ok: false, error: e.message }; }
+        }
+        return json(req, out);
+      }
       if (url.pathname === '/health') {
         const h = await pickHost(env);
         const j = await gql(env, h, '{ worldData { zones { id name encounters { id name } } } }');
