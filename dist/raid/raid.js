@@ -1,4 +1,5 @@
 import { createStore, ROOM_RE } from './store.js?v=__V__';
+import { makeApi, parseReportUrl, buildTimelapse, buildRecommend, fmtDur, ZONES } from './logs.js?v=__V__';
 
 const RAIDS = [{ id: 'underground', name: '지하심굴' }, { id: 'hyjal', name: '하이잘 정상' }];
 const CLASSES = {
@@ -187,7 +188,7 @@ function renderBoard() {
   const bg = $('bgImage');
   if (S.board?.bg) bg.setAttribute('href', S.board.bg); else bg.removeAttribute('href');
   renderSelection(); syncTeam(); syncSize();
-  if (R.active || R.on) applyFrame(); renderRecBar();
+  applyFrame(); renderRecBar();
   const empty = !S.boss ? (bossesOf(S.raid).length ? '왼쪽에서 보스를 고르세요.' : (editing() ? '왼쪽의 ＋로 보스를 추가하세요.' : '공대장이 아직 작전을 그리지 않았어요.')) : '';
   $('emptyNote').textContent = empty;
 }
@@ -516,6 +517,124 @@ function recPoint(id, x, y, force) {
   if (last && last[0] === t) arr.pop();
   arr.push([t, Math.round(x), Math.round(y)]);
 }
+
+const LG = { api: null, enc: [], tab: 'top', kills: [], page: 1, busy: false };
+const ROLE_KO = { tank: '탱커', heal: '힐러', melee: '근접 딜러', ranged: '원거리 딜러' };
+function logApi() { if (!LG.api && window.RAID_LOGS_API) LG.api = makeApi(window.RAID_LOGS_API); return LG.api; }
+function logStatus(msg, err) { const el = $('logStatus'); el.textContent = msg || ''; el.classList.toggle('is-err', !!err); }
+async function addLogPhase(name, board) {
+  const ph = phasesOf(curBoss()), id = S.store.id(), boss = S.boss;
+  await write(async () => {
+    await S.store.set(`raids/${S.raid}/bosses/${boss}/phases/${id}`, { name: name.slice(0, 20), order: (ph[ph.length - 1]?.order || 0) + 1 });
+    await S.store.set(`boards/${boss}/${id}`, board);
+  });
+  selectBoard(S.raid, boss, id, true);
+}
+async function loadEncounters() {
+  const zone = ZONES[S.raid], sel = $('logEnc');
+  if (!zone) { sel.innerHTML = '<option value="">이 레이드는 로그 정보가 없어요</option>'; return; }
+  if (LG.encZone !== zone) {
+    sel.innerHTML = '<option>불러오는 중…</option>';
+    try { LG.enc = await logApi().encounters(zone); LG.encZone = zone; }
+    catch (e) { sel.innerHTML = '<option value="">불러오지 못했어요</option>'; logStatus('보스 목록을 불러오지 못했어요: ' + e.message, true); return; }
+  }
+  let saved = null; try { saved = localStorage.getItem(`raid-log-enc:${S.boss}`); } catch {}
+  sel.innerHTML = LG.enc.map(e => `<option value="${e.id}"${String(e.id) === saved ? ' selected' : ''}>${esc(e.name)}</option>`).join('');
+}
+function encChosen() { const v = Number($('logEnc').value); try { localStorage.setItem(`raid-log-enc:${S.boss}`, v); } catch {} return v; }
+function setLogTab(t) {
+  LG.tab = t;
+  document.querySelectorAll('[data-logtab]').forEach(b => b.classList.toggle('is-on', b.dataset.logtab === t));
+  document.querySelectorAll('[data-logpane]').forEach(p => { p.hidden = p.dataset.logpane !== t; });
+  $('logEncRow').hidden = t === 'url';
+  logStatus('');
+}
+async function showKills(more) {
+  const enc = encChosen(); if (!enc) return;
+  if (!more) { LG.page = 1; LG.kills = []; }
+  logStatus('상위 킬 기록을 불러오는 중…');
+  try {
+    const list = await logApi().topKills(enc, LG.page);
+    LG.kills = LG.kills.concat(list); LG.page++;
+    $('logKills').innerHTML = LG.kills.map((k, i) => `<li><span class="rank">${i + 1}</span><span class="who"><b>${esc(k.guild || '(길드 없음)')}</b><small>${esc(k.region)} · ${k.size || '?'}인 · 사망 ${k.deaths ?? 0}</small></span><span class="comp">탱${k.comp.tank} 힐${k.comp.heal} 근${k.comp.melee} 원${k.comp.ranged}</span><b class="dur">${fmtDur(k.duration)}</b><button type="button" class="btn" data-logimport="${i}">가져오기</button></li>`).join('') + (list.length ? `<li class="more"><button type="button" class="btn ghost" id="logMore">더 보기</button></li>` : '');
+    logStatus(LG.kills.length ? '가져오면 이 보스에 새 페이즈로 추가되고, ▶ 재생으로 움직임을 볼 수 있어요.' : '아직 이 보스의 킬 기록이 없어요.');
+  } catch (e) { logStatus('불러오지 못했어요: ' + e.message, true); }
+}
+async function importFight(code, fight, label) {
+  if (LG.busy) return; LG.busy = true;
+  logStatus('로그를 불러오는 중… 전투가 길면 10초 정도 걸려요.');
+  try {
+    const log = await logApi().fight(code, fight);
+    const tl = buildTimelapse(log, () => S.store.id());
+    const dur = fmtDur(tl.rec.dur);
+    await addLogPhase(`로그 ${label || log.fight.name} ${dur}`, { items: tl.items, rec: tl.rec, tokScale: 80, src: { code, fight } });
+    $('logDlg').close();
+    toast(`${log.fight.name} 전투(${dur}, ${tl.playerCount}명)를 가져왔어요. ▶ 재생을 눌러 보세요.`);
+  } catch (e) { logStatus('가져오지 못했어요: ' + e.message, true); }
+  LG.busy = false;
+}
+async function loadReportFights() {
+  const p = parseReportUrl($('logUrl').value);
+  if (!p) { logStatus('로그 주소를 확인해 주세요. 예: https://ko.forever.warcraftlogs.com/reports/abcd1234…', true); return; }
+  logStatus('전투 목록을 불러오는 중…');
+  try {
+    const { title, fights } = await logApi().fights(p.code);
+    if (!fights.length) { logStatus('이 로그에는 보스 전투가 없어요.', true); return; }
+    const pick = p.fight === 'last' ? fights[fights.length - 1].id : p.fight;
+    $('logFights').innerHTML = fights.map(f => `<li class="${f.id === pick ? 'is-pick' : ''}"><span class="who"><b>${esc(f.name)}</b><small>${f.kill ? '✅ 킬' : `❌ 실패 ${f.fightPercentage != null ? Math.round(f.fightPercentage / 100) + '%' : ''}`}</small></span><b class="dur">${fmtDur(f.endTime - f.startTime)}</b><button type="button" class="btn" data-logfight="${f.id}" data-code="${p.code}">가져오기</button></li>`).join('');
+    logStatus(`${title} · 전투 ${fights.length}개`);
+  } catch (e) { logStatus('불러오지 못했어요: ' + e.message, true); }
+}
+async function makeRecommend() {
+  if (LG.busy) return;
+  const enc = encChosen(); if (!enc) return;
+  const n = Number($('recoN').value) || 5, [from, to] = $('recoWin').value.split('-').map(Number);
+  LG.busy = true;
+  try {
+    logStatus('상위 킬 기록을 찾는 중…');
+    const kills = (await logApi().topKills(enc, 1)).slice(0, n);
+    if (!kills.length) throw new Error('이 보스의 킬 기록이 없어요.');
+    const logs = [];
+    for (const [i, k] of kills.entries()) { logStatus(`로그 분석 중… (${i + 1}/${kills.length})`); try { logs.push(await logApi().fight(k.code, k.fight)); } catch {} }
+    const R = buildRecommend(logs, { from: from * 1000, to: to ? to * 1000 : Infinity });
+    const items = {}; let z = Date.now();
+    const add = it => { items[S.store.id()] = { ...it, z: z++ }; };
+    const colors = { tank: '#2f7fe0', heal: '#2fa84a', melee: '#e2392c', ranged: '#a43fd0' };
+    for (const role of ['tank', 'heal', 'melee', 'ranged']) { const r = R[role]; if (r) add({ k: 'circle', x: r.x, y: r.y, r: Math.min(260, r.r), color: colors[role] }); }
+    if (R.boss) add({ k: 'boss', x: R.boss.x, y: R.boss.y, label: logs[0]?.fight.name || '보스' });
+    for (const role of ['tank', 'heal', 'melee', 'ranged']) { const r = R[role]; if (r) add({ k: 'tok', role, x: r.x, y: r.y, label: ROLE_KO[role] }); }
+    const win = $('recoWin').selectedOptions[0].textContent;
+    await addLogPhase(`추천 위치 상위${logs.length}`, { items });
+    const lines = [`📍 추천 위치 — 워크래프트 로그 상위 ${logs.length}킬 기준 (${win})`, ...kills.slice(0, logs.length).map((k, i) => `${i + 1}. ${k.guild || '-'} ${fmtDur(k.duration)} (탱${k.comp.tank} 힐${k.comp.heal} 근${k.comp.melee} 원${k.comp.ranged})`), '원은 그 역할이 주로 서 있던 범위예요.'];
+    if (!S.memo) await write(() => S.store.set(`boards/${S.boss}/memo`, lines.join('\n')));
+    $('logDlg').close();
+    toast(`상위 ${logs.length}킬 기준 추천 위치를 새 페이즈로 만들었어요.`);
+  } catch (e) { logStatus('만들지 못했어요: ' + e.message, true); }
+  LG.busy = false;
+}
+function bindLogs() {
+  if (!window.RAID_LOGS_API) { $('logBtn').remove(); return; }
+  $('logBtn').onclick = async () => {
+    if (!S.boss) { toast('먼저 보스를 고르세요.'); return; }
+    $('logBoss').textContent = curBoss()?.name || '';
+    $('logDlg').showModal(); setLogTab(LG.tab);
+    await loadEncounters();
+    if (LG.tab === 'top') showKills();
+  };
+  $('logClose').onclick = () => $('logDlg').close();
+  document.querySelector('.log-tabs').addEventListener('click', e => { const t = e.target.closest('[data-logtab]')?.dataset.logtab; if (t) { setLogTab(t); if (t === 'top') showKills(); } });
+  $('logEnc').onchange = () => { if (LG.tab === 'top') showKills(); };
+  $('logKills').addEventListener('click', e => {
+    if (e.target.id === 'logMore') { showKills(true); return; }
+    const i = e.target.closest('[data-logimport]')?.dataset.logimport; if (i == null) return;
+    const k = LG.kills[i]; importFight(k.code, k.fight, `${(k.guild || '').slice(0, 8)}`);
+  });
+  $('logUrlGo').onclick = loadReportFights;
+  $('logUrl').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); loadReportFights(); } });
+  $('logFights').addEventListener('click', e => { const b = e.target.closest('[data-logfight]'); if (b) importFight(b.dataset.code, Number(b.dataset.logfight)); });
+  $('recoGo').onclick = makeRecommend;
+}
+
 function bindRec() {
   const g = document.createElementNS(NS, 'g'); g.id = 'trails'; $('items').before(g);
   $('recBtn').onclick = () => R.on ? stopRec() : startRec();
@@ -1078,7 +1197,7 @@ async function main() {
   });
   S.store.sub('live', v => { S.live = v; if (v && S.follow && !editing() && (v.raid !== S.raid || v.boss !== S.boss || v.phase !== S.phase)) selectBoard(v.raid, v.boss, v.phase); });
   if (S.store.isEditor()) setEditing(true);
-  bindPalette(); bindZoom(); bindRec();
+  bindPalette(); bindZoom(); bindRec(); bindLogs();
   window.addEventListener('hashchange', () => { const [r, b, p] = location.hash.slice(1).split('/'); if (r !== S.raid || b !== S.boss || p !== S.phase) selectBoard(r || RAIDS[0].id, b, p, true); });
 }
 main();

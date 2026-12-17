@@ -258,3 +258,31 @@ body.lobby-on .app,body.lobby-on .raid-tabs,body.lobby-on .top-right{display:non
 .rec-hint:empty{display:none}
 .trail{fill:none;stroke:#3B2A1C;stroke-opacity:.35;stroke-width:3;stroke-dasharray:6 7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.rec-bar.is-rec .rec-btn{animation:none}}
+.log-btn{color:var(--gold2)}
+.log-dlg{width:min(640px,94vw);max-height:86vh;overflow-y:auto;padding:18px 20px}
+.log-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.log-head h3{margin:0}
+.log-head small{font:400 12px 'Noto Sans KR',sans-serif;color:var(--muted);margin-left:6px}
+.log-x{background:none;border:0;font-size:16px;color:var(--muted);padding:4px 8px}
+.log-tabs{display:flex;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:3px;margin-bottom:12px}
+.log-tabs .pal-tab{font-size:12px}
+.log-enc{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-bottom:10px}
+.log-enc select,.log-reco select{flex:1;background:#FFFDF9;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;font-size:13px;color:var(--ink)}
+.log-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.log-list li{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.log-list li.is-pick{border-color:var(--gold);background:var(--soft)}
+.log-list li.more{justify-content:center;border:0;background:none}
+.log-list .rank{width:20px;text-align:center;color:var(--gold2);font-weight:700}
+.log-list .who{flex:1;display:flex;flex-direction:column;line-height:1.3;min-width:0}
+.log-list .who b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.log-list .who small{font-size:11px;color:var(--muted)}
+.log-list .comp{font-size:11px;color:var(--muted);white-space:nowrap}
+.log-list .dur{font-variant-numeric:tabular-nums;font-size:13px}
+.log-list .btn{padding:4px 10px;font-size:12px}
+.log-url{display:flex;gap:6px;margin-bottom:10px}
+.log-url input{flex:1;background:#FFFDF9;border:1px solid var(--line);border-radius:6px;padding:7px 9px;font:inherit;font-size:13px}
+.log-desc{font-size:12px;color:var(--muted);margin:0 0 10px}
+.log-reco{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.log-reco label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.log-status{font-size:12px;color:var(--muted);margin:12px 0 0;min-height:1em}
+.log-status.is-err{color:var(--red)}
