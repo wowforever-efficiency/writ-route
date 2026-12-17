@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>문의·건의 게시판 — 공대 작전판</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="raid.css?v=__V__">
+<link rel="stylesheet" href="feedback.css?v=__V__">
+<script src="config.js?v=__V__"></script>
+</head>
+<body class="fb-page">
+<header class="top">
+  <a class="brand" href="./"><span class="brand-mark">⚔</span><div><b>공대 작전판</b><small>WoW Forever</small></div></a>
+  <div class="top-right">
+    <a class="btn ghost" href="./" id="backLink">← 작전판으로</a>
+  </div>
+</header>
+<main class="fb">
+  <div class="fb-head">
+    <h1>문의·건의 게시판</h1>
+    <p>써보면서 고쳐야 할 점이나 있었으면 하는 기능을 자유롭게 남겨주세요. 남긴 글은 누구나 볼 수 있어요.</p>
+  </div>
+
+  <form class="fb-write" id="writeForm" autocomplete="off">
+    <div class="fb-write-row">
+      <div class="seg" role="radiogroup" aria-label="분류" id="catPick">
+        <button type="button" class="seg-btn is-on" data-cat="fix" role="radio" aria-checked="true">🔧 고쳐주세요</button>
+        <button type="button" class="seg-btn" data-cat="add" role="radio" aria-checked="false">✨ 추가해주세요</button>
+        <button type="button" class="seg-btn" data-cat="etc" role="radio" aria-checked="false">💬 기타 문의</button>
+      </div>
+      <input type="text" id="nick" maxlength="20" placeholder="닉네임 (선택)">
+    </div>
+    <textarea id="body" maxlength="1000" placeholder="어떤 화면에서 무엇을 했을 때 어떻게 되는지, 또는 어떤 기능이 있으면 좋겠는지 적어주세요."></textarea>
+    <div class="fb-write-foot">
+      <small id="count">0 / 1000</small>
+      <span class="fb-err" id="writeErr" role="alert"></span>
+      <button class="btn" type="submit" id="submitBtn">남기기</button>
+    </div>
+  </form>
+
+  <div class="fb-bar">
+    <div class="fb-filter" id="filter">
+      <button type="button" class="chip is-on" data-f="all">전체 <b id="cAll">0</b></button>
+      <button type="button" class="chip" data-f="fix">🔧 수정 <b id="cFix">0</b></button>
+      <button type="button" class="chip" data-f="add">✨ 추가 <b id="cAdd">0</b></button>
+      <button type="button" class="chip" data-f="etc">💬 기타 <b id="cEtc">0</b></button>
+    </div>
+    <label class="fb-hide-done"><input type="checkbox" id="hideDone"> 완료된 글 숨기기</label>
+  </div>
+
+  <ul class="fb-list" id="list" aria-live="polite"></ul>
+  <p class="fb-empty" id="empty" hidden>아직 남겨진 글이 없어요. 첫 글을 남겨주세요.</p>
+
+  <footer class="fb-foot"><button type="button" class="fb-admin-btn" id="adminBtn">관리자</button><span class="mode-chip" id="modeChip"></span></footer>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <h3 id="dlgTitle"></h3>
+    <p id="dlgText"></p>
+    <input id="dlgInput" autocomplete="off">
+    <div class="dlg-btns"><button class="btn ghost" value="cancel" id="dlgCancel">취소</button><button class="btn" value="ok" id="dlgOk">확인</button></div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="feedback.js?v=__V__"></script>
+</body>
+</html>

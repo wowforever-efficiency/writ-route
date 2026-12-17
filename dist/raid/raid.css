@@ -220,3 +220,5 @@ body.lobby-on .app,body.lobby-on .raid-tabs,body.lobby-on .top-right{display:non
 .role-row input:focus{border-color:var(--gold);outline:none}
 .role-text{flex:1;font-size:13px;color:var(--ink)}
 .roles .hint{margin:0}
+.fb-link{text-decoration:none;padding:6px 11px}
+.lobby-lead a{color:var(--gold2);font-weight:700}
