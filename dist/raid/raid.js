@@ -188,7 +188,7 @@ function renderBoard() {
   const bg = $('bgImage');
   if (S.board?.bg) bg.setAttribute('href', S.board.bg); else bg.removeAttribute('href');
   renderSelection(); syncTeam(); syncSize();
-  applyFrame(); renderRecBar();
+  applyFrame(); renderRecBar(); renderCastPanels();
   const empty = !S.boss ? (bossesOf(S.raid).length ? '왼쪽에서 보스를 고르세요.' : (editing() ? '왼쪽의 ＋로 보스를 추가하세요.' : '공대장이 아직 작전을 그리지 않았어요.')) : '';
   $('emptyNote').textContent = empty;
 }
@@ -471,7 +471,7 @@ function recLoop(now) {
     const D = recDur();
     if (R.t >= D) { if (R.loop && D > 0) R.t %= D; else { R.t = D; R.playing = false; } }
   }
-  applyFrame(); renderRecBar();
+  applyFrame(); renderRecBar(); syncCasts();
   if (R.on || R.playing) R.raf = requestAnimationFrame(recLoop);
 }
 function kick() { cancelAnimationFrame(R.raf); R.last = performance.now(); R.raf = requestAnimationFrame(recLoop); }
@@ -484,7 +484,7 @@ function pauseRec() { R.playing = false; cancelAnimationFrame(R.raf); renderRecB
 function resetRec() {
   cancelAnimationFrame(R.raf); R.playing = false; R.active = false; R.t = 0;
   if (S.board) renderBoard(); else applyFrame();
-  renderRecBar();
+  renderRecBar(); syncCasts(true);
 }
 function startRec() {
   if (!editing() || !S.boss || !S.phase) return;
@@ -599,7 +599,7 @@ async function importFight(code, fight, label) {
     const log = await logApi().fight(code, fight);
     const tl = buildTimelapse(log, () => S.store.id());
     const dur = fmtDur(tl.rec.dur);
-    await addLogPhase(`로그 ${label || log.fight.name} ${dur}`, { items: tl.items, rec: tl.rec, tokScale: 80, src: { code, fight } });
+    await addLogPhase(`로그 ${label || log.fight.name} ${dur}`, { items: tl.items, rec: tl.rec, tokScale: 80, src: { code, fight }, ...(tl.casts ? { casts: tl.casts } : {}) });
     $('logDlg').close();
     toast(`${log.fight.name} 전투(${dur}, ${tl.playerCount}명)를 가져왔어요. ▶ 재생을 눌러 보세요.`);
   } catch (e) { logStatus('가져오지 못했어요: ' + e.message, true); }
@@ -676,12 +676,80 @@ function bindLogs() {
   $('recoGo').onclick = makeRecommend;
 }
 
+
+const CL = { key: null, rows: { e: [], a: [] }, idx: { e: -1, a: -1 }, now: { e: [], a: [] }, filter: '' };
+const castArr = v => Array.isArray(v) ? v : v ? Object.values(v) : [];
+function castData() { const c = S.board?.casts; return c && (castArr(c.e).length || castArr(c.a).length) ? c : null; }
+const ICON_BASE = 'https://assets.rpglogs.com/img/warcraft/abilities/';
+function renderCastPanels() {
+  const c = castData(), wrap = $('castPanels');
+  if (!wrap) return;
+  wrap.hidden = !c;
+  if (!c) { CL.key = null; return; }
+  const key = `${S.boss}/${S.phase}/${castArr(c.e).length}/${castArr(c.a).length}/${CL.filter}`;
+  if (key === CL.key) return;
+  CL.key = key;
+  const ab = castArr(c.ab), ac = castArr(c.ac);
+  const row = (x, side) => {
+    const a = ab[x[1]] || ['?', ''], who = ac[x[2]] || ['?', '', ''];
+    let col = side === 'a' ? (CLASSES[who[1]]?.c || ROLES[who[2]]?.c || '#888') : '#B7463A';
+    if (who[1] === 'priest' || who[1] === 'rogue') col = '#8A715A';
+    return `<li data-t="${x[0] * 100}" title="${esc(fmtDur(x[0] * 100))} ${esc(who[0])} — ${esc(a[0])}"><span class="ct">${fmtDur(x[0] * 100)}</span>${a[1] ? `<img src="${ICON_BASE}${esc(a[1])}" alt="" loading="lazy">` : '<i></i>'}<span class="cn">${esc(a[0])}</span><span class="cw" style="color:${col}">${esc(who[0])}</span></li>`;
+  };
+  const allies = castArr(c.a).filter(x => !CL.filter || String(x[2]) === CL.filter);
+  CL.rows.e = castArr(c.e); CL.rows.a = allies;
+  $('castListE').innerHTML = CL.rows.e.map(x => row(x, 'e')).join('');
+  $('castListA').innerHTML = allies.map(x => row(x, 'a')).join('');
+  $('castCountE').textContent = CL.rows.e.length; $('castCountA').textContent = allies.length;
+  const sel = $('castWho'), cur = CL.filter;
+  sel.innerHTML = '<option value="">아군 전체</option>' + ac.map((w, i) => w[2] !== 'enemy' && castArr(c.a).some(x => x[2] === i) ? `<option value="${i}"${String(i) === cur ? ' selected' : ''}>${esc(w[0])}</option>` : '').join('');
+  CL.idx = { e: -2, a: -2 }; CL.now = { e: [], a: [] };
+  syncCasts(true);
+}
+function syncCasts(force) {
+  if (!castData() || $('castPanels').hidden) return;
+  const t = R.active ? R.t : -1;
+  for (const side of ['e', 'a']) {
+    const rows = CL.rows[side], list = $(side === 'e' ? 'castListE' : 'castListA');
+    let lo = -1, hi = rows.length;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (rows[m][0] * 100 <= t) lo = m; else hi = m; }
+    const kids = list.children;
+    const nowList = [];
+    for (let i = lo; i >= 0 && rows[i][0] * 100 > t - 2500; i--) nowList.push(i);
+    const nowKey = nowList.join(',');
+    if (!force && lo === CL.idx[side] && nowKey === CL.now[side].join(',')) continue;
+    const prev = CL.idx[side]; CL.idx[side] = lo;
+    for (const i of CL.now[side]) if (kids[i]) kids[i].className = i <= lo ? 'past' : '';
+    CL.now[side] = nowList;
+    if (force || prev < -1) { for (let i = 0; i < kids.length; i++) kids[i].className = i <= lo ? 'past' : ''; }
+    else if (lo > prev) { for (let i = Math.max(0, prev + 1); i <= lo; i++) kids[i].className = 'past'; }
+    else { for (let i = lo + 1; i <= prev; i++) kids[i].className = ''; }
+    for (const i of nowList) kids[i].className = 'past now';
+    if (lo >= 0 && R.playing && !list.matches(':hover') && !list.closest('.cast-panel').classList.contains('collapsed')) {
+      const el = kids[lo]; const top = el.offsetTop - list.clientHeight * 0.6;
+      if (Math.abs(list.scrollTop - top) > 4) list.scrollTop = top;
+    }
+  }
+}
+function bindCasts() {
+  for (const side of ['E', 'A']) {
+    const panel = $(`castPanel${side}`);
+    try { if (localStorage.getItem(`raid-cast-${side}`) === '1') panel.classList.add('collapsed'); } catch {}
+    $(`castToggle${side}`).onclick = () => { const c = panel.classList.toggle('collapsed'); try { localStorage.setItem(`raid-cast-${side}`, c ? '1' : ''); } catch {} };
+    $(`castList${side}`).addEventListener('click', e => {
+      const li = e.target.closest('[data-t]'); if (!li || !recDur()) return;
+      R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(li.dataset.t); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); syncCasts(true);
+    });
+  }
+  $('castWho').onchange = e => { CL.filter = e.target.value; renderCastPanels(); };
+}
+
 function bindRec() {
   const g = document.createElementNS(NS, 'g'); g.id = 'trails'; $('items').before(g);
   $('recBtn').onclick = () => R.on ? stopRec() : startRec();
   $('playBtn').onclick = () => R.playing ? pauseRec() : playRec();
   $('rewBtn').onclick = () => resetRec();
-  $('recSeek').addEventListener('input', e => { if (R.on || !recDur()) return; R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(e.target.value) / 1000 * recDur(); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); });
+  $('recSeek').addEventListener('input', e => { if (R.on || !recDur()) return; R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(e.target.value) / 1000 * recDur(); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); syncCasts(true); });
   $('recSpeed').onchange = e => { R.speed = Number(e.target.value) || 1; };
   $('recLoop').onchange = e => { R.loop = e.target.checked; };
   $('recDel').onclick = async () => {
@@ -1251,7 +1319,7 @@ async function main() {
   });
   S.store.sub('live', v => { S.live = v; if (v && S.follow && !editing() && (v.raid !== S.raid || v.boss !== S.boss || v.phase !== S.phase)) selectBoard(v.raid, v.boss, v.phase); });
   if (S.store.isEditor()) setEditing(true);
-  bindPalette(); bindZoom(); bindRec(); bindLogs();
+  bindPalette(); bindZoom(); bindRec(); bindLogs(); bindCasts();
   window.addEventListener('hashchange', () => { const [r, b, p] = location.hash.slice(1).split('/'); if (r !== S.raid || b !== S.boss || p !== S.phase) selectBoard(r || RAIDS[0].id, b, p, true); });
 }
 main();

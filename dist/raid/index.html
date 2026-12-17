@@ -85,6 +85,16 @@
         <g id="overlay"></g>
       </svg>
       <div class="empty" id="emptyNote"></div>
+      <div class="cast-panels" id="castPanels" hidden>
+        <section class="cast-panel left" id="castPanelA">
+          <button type="button" class="cast-head" id="castToggleA"><b>🛡 아군 스킬</b><span id="castCountA"></span><i>▾</i></button>
+          <div class="cast-body"><select id="castWho" aria-label="아군 고르기"></select><ul class="cast-list" id="castListA"></ul></div>
+        </section>
+        <section class="cast-panel right" id="castPanelE">
+          <button type="button" class="cast-head" id="castToggleE"><b>💀 적 스킬</b><span id="castCountE"></span><i>▾</i></button>
+          <div class="cast-body"><ul class="cast-list" id="castListE"></ul></div>
+        </section>
+      </div>
       <div class="zoom-ctl" role="group" aria-label="확대 축소"><button type="button" id="zoomOut" title="축소">−</button><b id="zoomVal">100%</b><button type="button" id="zoomIn" title="확대">＋</button><button type="button" id="zoomFit" title="전체 보기">⤢</button></div>
     </div>
     <section class="memo" id="memo" hidden>

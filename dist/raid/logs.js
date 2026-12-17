@@ -36,18 +36,21 @@ export function makeApi(base) {
       return { title: rep.title, fights: rep.fights || [] };
     },
     async fight(code, fightId) {
-      const d = await call('query($c:String!,$f:[Int]){ reportData{ report(code:$c){ title fights(fightIDs:$f){ id name encounterID kill startTime endTime enemyNPCs{ id gameID } } masterData{ actors{ id name type subType gameID } } playerDetails(fightIDs:$f) } } }', { c: code, f: [fightId] });
+      const d = await call('query($c:String!,$f:[Int]){ reportData{ report(code:$c){ title fights(fightIDs:$f){ id name encounterID kill startTime endTime enemyNPCs{ id gameID } } masterData{ actors{ id name type subType gameID petOwner } abilities{ gameID name icon } } playerDetails(fightIDs:$f) } } }', { c: code, f: [fightId] });
       const rep = d.reportData.report; if (!rep?.fights?.length) throw new Error('전투를 찾지 못했어요.');
       const f = rep.fights[0];
-      const events = [];
+      const events = [], casts = [];
       let start = f.startTime;
       for (let i = 0; i < 40 && start != null && start < f.endTime; i++) {
         const e = await call('query($c:String!,$f:[Int],$s:Float,$e:Float){ reportData{ report(code:$c){ events(fightIDs:$f, startTime:$s, endTime:$e, includeResources:true, limit:10000){ data nextPageTimestamp } } } }', { c: code, f: [fightId], s: start, e: f.endTime });
         const ev = e.reportData.report.events;
-        for (const x of ev.data || []) if (x.x !== undefined && x.resourceActor) events.push([x.timestamp, x.resourceActor === 1 ? x.sourceID : x.targetID, x.x, x.y]);
+        for (const x of ev.data || []) {
+          if (x.type === 'cast' && x.abilityGameID) casts.push([x.timestamp, x.sourceID, x.abilityGameID, x.targetID]);
+          if (x.x !== undefined && x.resourceActor) events.push([x.timestamp, x.resourceActor === 1 ? x.sourceID : x.targetID, x.x, x.y]);
+        }
         start = ev.nextPageTimestamp;
       }
-      return { title: rep.title, fight: f, actors: rep.masterData.actors, details: rep.playerDetails?.data?.playerDetails || rep.playerDetails?.playerDetails || {}, events };
+      return { title: rep.title, fight: f, actors: rep.masterData.actors, abilities: rep.masterData.abilities || [], casts, details: rep.playerDetails?.data?.playerDetails || rep.playerDetails?.playerDetails || {}, events };
     },
   };
 }
@@ -137,7 +140,33 @@ export function buildTimelapse(log, newId) {
   npcs.filter(n => !n.boss).slice(0, 12).forEach(n => place(n.id, { k: 'add', label: n.name.length > 10 ? n.name.slice(0, 10) : n.name }));
   const order = { tank: 0, heal: 1, melee: 2, ranged: 3 };
   [...players.values()].sort((a, b) => order[a.role] - order[b.role]).forEach(p => place(p.id, { k: 'tok', cls: p.cls, role: p.role, label: shortName(p.name), spec: p.spec }));
-  return { items, rec: { dur, tracks: rec }, playerCount: players.size };
+  return { items, rec: { dur, tracks: rec }, casts: buildCasts(log, players, npcs), playerCount: players.size };
+}
+
+const SKIP_ALLY = /^(Auto Shot|Shoot|자동 사격|사격|Attack|공격)$/i;
+function buildCasts(log, players, npcs) {
+  if (!log.casts?.length) return null;
+  const abil = new Map((log.abilities || []).map(a => [a.gameID, a]));
+  const actorsById = new Map(log.actors.map(a => [a.id, a]));
+  const enemyIds = new Set([...(log.fight.enemyNPCs || []).map(n => n.id), ...npcs.map(n => n.id)]);
+  const ab = [], abIdx = new Map(), ac = [], acIdx = new Map();
+  const abOf = id => { if (!abIdx.has(id)) { const a = abil.get(id); abIdx.set(id, ab.length); ab.push([a?.name || `#${id}`, a?.icon || '']); } return abIdx.get(id); };
+  const acOf = (id, info) => { if (!acIdx.has(id)) { acIdx.set(id, ac.length); ac.push(info); } return acIdx.get(id); };
+  const t0 = log.fight.startTime, e = [], a = [];
+  for (const [ts, src, abId] of log.casts) {
+    const t = Math.round((ts - t0) / 100); if (t < 0) continue;
+    const name = abil.get(abId)?.name || '';
+    if (players.has(src)) {
+      if (SKIP_ALLY.test(name)) continue;
+      const p = players.get(src);
+      a.push([t, abOf(abId), acOf(src, [p.name.split(/\s+/)[0], p.cls || '', p.role])]);
+    } else if (enemyIds.has(src)) {
+      const n = actorsById.get(src);
+      e.push([t, abOf(abId), acOf(src, [n?.name || '적', '', 'enemy'])]);
+    }
+  }
+  const dedupe = arr => arr.filter((x, i) => !(i && arr[i - 1][0] === x[0] && arr[i - 1][1] === x[1] && arr[i - 1][2] === x[2]));
+  return { ab, ac, e: dedupe(e).slice(0, 3000), a: dedupe(a).slice(0, 6000) };
 }
 
 export function buildRecommend(logs, opts = {}) {
