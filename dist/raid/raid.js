@@ -599,13 +599,11 @@ async function makeRecommend() {
     const R = buildRecommend(logs, { from: from * 1000, to: to ? to * 1000 : Infinity });
     const items = {}; let z = Date.now();
     const add = it => { items[S.store.id()] = { ...it, z: z++ }; };
-    const colors = { tank: '#2f7fe0', heal: '#2fa84a', melee: '#e2392c', ranged: '#a43fd0' };
-    for (const role of ['tank', 'heal', 'melee', 'ranged']) { const r = R[role]; if (r) add({ k: 'circle', x: r.x, y: r.y, r: Math.min(260, r.r), color: colors[role] }); }
     if (R.boss) add({ k: 'boss', x: R.boss.x, y: R.boss.y, label: logs[0]?.fight.name || '보스' });
     for (const role of ['tank', 'heal', 'melee', 'ranged']) { const r = R[role]; if (r) add({ k: 'tok', role, x: r.x, y: r.y, label: ROLE_KO[role] }); }
     const win = $('recoWin').selectedOptions[0].textContent;
     await addLogPhase(`추천 위치 상위${logs.length}`, { items });
-    const lines = [`📍 추천 위치 — 워크래프트 로그 상위 ${logs.length}킬 기준 (${win})`, ...kills.slice(0, logs.length).map((k, i) => `${i + 1}. ${k.guild || '-'} ${fmtDur(k.duration)} (탱${k.comp.tank} 힐${k.comp.heal} 근${k.comp.melee} 원${k.comp.ranged})`), '원은 그 역할이 주로 서 있던 범위예요.'];
+    const lines = [`📍 추천 위치 — 워크래프트 로그 상위 ${logs.length}킬 기준 (${win})`, ...kills.slice(0, logs.length).map((k, i) => `${i + 1}. ${k.guild || '-'} ${fmtDur(k.duration)} (탱${k.comp.tank} 힐${k.comp.heal} 근${k.comp.melee} 원${k.comp.ranged})`)];
     if (!S.memo) await write(() => S.store.set(`boards/${S.boss}/memo`, lines.join('\n')));
     $('logDlg').close();
     toast(`상위 ${logs.length}킬 기준 추천 위치를 새 페이즈로 만들었어요.`);
