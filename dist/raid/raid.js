@@ -826,6 +826,7 @@ async function onBoardUp(e) {
   if (d.mode === 'move' || d.mode === 'radius') {
     clearTimeout(pendingSend);
     if (d.moved && d.patch) { S.undo.push(d.snap); S.redo = []; await write(() => S.store.update(`${bp()}/items/${d.id}`, d.patch)); }
+    else if (d.mode === 'move' && S.board.items[d.id]?.k === 'text') await editText(d.id);
   } else if (d.mode === 'draw') {
     $('overlay').querySelector('.preview')?.remove();
     if (d.tool === 'circle') { const r = Math.round(Math.hypot(p[0] - d.start[0], p[1] - d.start[1])); if (r > 10) await addItem({ k: 'circle', r, color: S.color }, Math.round(d.start[0]), Math.round(d.start[1])); }
@@ -833,7 +834,16 @@ async function onBoardUp(e) {
   }
 }
 
+async function editText(id) {
+  const v = S.board.items[id]; if (!v) return;
+  S.dblGuard = Date.now();
+  const t = await ask({ title: '글자 고치기', text: '빈칸으로 저장하면 이 글자가 지워져요.', value: v.label || '', ok: '저장' });
+  if (t === null) return;
+  if (!t.trim()) { await deleteItem(id); return; }
+  if (t !== v.label) await patchItem(id, { label: t.slice(0, 40) });
+}
 async function onBoardDbl(e) {
+  if (Date.now() - (S.dblGuard || 0) < 800) return;
   if (!editing()) return;
   const id = e.target.closest('[data-id]')?.dataset.id, v = id && S.board.items[id];
   if (!v || v.k === 'mark' || isShape(v)) return;
