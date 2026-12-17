@@ -762,7 +762,10 @@ function bindZoom() {
 function onBoardDown(e) {
   if (!editing() || !S.boss) return;
   const p = svgPoint(e), target = e.target.closest('[data-id],[data-handle]');
-  if (R.active && !R.on) resetRec();
+  if (R.active && !R.on) {
+    if (!S.playHint) { S.playHint = true; toast('재생 중에는 판을 편집할 수 없어요. ⏮를 누르면 원래 배치로 돌아와 편집할 수 있어요.'); }
+    return;
+  }
   if (R.on) {
     const id = target?.dataset.id, v = id && S.board.items[id];
     if (!v || isShape(v)) return;
