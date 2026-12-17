@@ -299,3 +299,7 @@ body.lobby-on .app,body.lobby-on .raid-tabs,body.lobby-on .top-right{display:non
 .log-comp-btns{display:flex;gap:4px;margin-left:auto}
 .log-comp .chip:disabled{opacity:.45;cursor:default}
 .log-dlg input[type=checkbox]{width:auto;padding:0;margin:0}
+.log-warn{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;border:1px solid #E3A195;border-left:4px solid var(--red);border-radius:8px;background:#FDEDEA;color:#7E2A20}
+.log-warn-icon{flex:none;width:24px;height:24px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:700}
+.log-warn b{display:block;font-size:13px;color:#9E2F24}
+.log-warn p{margin:2px 0 0;font-size:12px;line-height:1.5}

@@ -638,7 +638,7 @@ async function makeRecommend() {
     await addLogPhase(`추천 위치 ${logs.length}킬`, { items });
     const w = compWanted(), compTxt = Object.keys(w).length ? ` · 구성 ${COMP_KEYS.map(r => w[r] != null ? `${{ tank: '탱', heal: '힐', melee: '근', ranged: '원' }[r]}${w[r]}` : '').filter(Boolean).join(' ')}` : '';
     const lv = $('logLevel').selectedOptions[0].textContent + compTxt;
-    const lines = [`📍 추천 위치 — 워크래프트 로그 ${lv} ${logs.length}킬 기준 (${win})`, ...kills.slice(0, logs.length).map(k => `${k.rank}위. ${k.guild || '-'} ${fmtDur(k.duration)} (탱${k.comp.tank} 힐${k.comp.heal} 근${k.comp.melee} 원${k.comp.ranged}, 사망 ${k.deaths ?? 0})`)];
+    const lines = [`📍 추천 위치 — 워크래프트 로그 ${lv} ${logs.length}킬 기준 (${win})`, '⚠ 참고용 평균 배치라 정확하지 않을 수 있어요.', ...kills.slice(0, logs.length).map(k => `${k.rank}위. ${k.guild || '-'} ${fmtDur(k.duration)} (탱${k.comp.tank} 힐${k.comp.heal} 근${k.comp.melee} 원${k.comp.ranged}, 사망 ${k.deaths ?? 0})`)];
     if (!S.memo) await write(() => S.store.set(`boards/${S.boss}/memo`, lines.join('\n')));
     $('logDlg').close();
     toast(`${logs.length}킬 기준 추천 위치를 새 페이즈로 만들었어요.`);

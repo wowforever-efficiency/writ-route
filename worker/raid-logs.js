@@ -79,12 +79,12 @@ export default {
       if (url.pathname === '/gql' && req.method === 'POST') {
         const body = await req.text();
         if (body.length > 20000) return json(req, { error: 'too large' }, 413);
-        const { query, variables } = JSON.parse(body);
+        const { query, variables, lang } = JSON.parse(body);
         if (typeof query !== 'string' || /\bmutation\b/i.test(query)) return json(req, { error: 'bad query' }, 400);
         const cache = caches.default, key = new Request(`https://cache.raid-logs/${await sha(body)}`);
         const hit = await cache.match(key);
         if (hit) { const r = new Response(hit.body, hit); for (const [k, v] of Object.entries(cors(req))) r.headers.set(k, v); return r; }
-        const h = await pickHost(env);
+        const h = lang === 'ko' ? 'https://ko.forever.warcraftlogs.com' : await pickHost(env);
         const j = await gql(env, h, query, variables);
         const res = json(req, j, 200, { 'Cache-Control': 'public, max-age=3600' });
         if (!j.errors) ctx.waitUntil(cache.put(key, res.clone()));

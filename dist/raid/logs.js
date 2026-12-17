@@ -5,7 +5,7 @@ const STEP = 500;
 
 export function makeApi(base) {
   const call = async (query, variables) => {
-    const r = await fetch(`${base}/gql`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) });
+    const r = await fetch(`${base}/gql`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables, lang: 'ko' }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
     if (j.errors?.length) throw new Error(j.errors[0].message || 'API error');
