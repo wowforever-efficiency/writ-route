@@ -104,7 +104,8 @@ function itemSVG(it) {
 }
 const SCALE = 1.45;
 const tokPct = () => Math.max(40, Math.min(160, Number(S.board?.tokScale) || 100));
-const scaleOf = it => it.k === 'text' ? 1 : it.k === 'tok' ? tokPct() / 100 : SCALE;
+const itemPct = it => Math.max(40, Math.min(250, Number(it.s) || 100)) / 100;
+const scaleOf = it => (it.k === 'text' ? 1 : it.k === 'tok' ? tokPct() / 100 : SCALE) * itemPct(it);
 const ITEM_R = it => scaleOf(it) * (it.k === 'boss' ? 44 : it.k === 'tok' ? 30 : it.k === 'add' ? 22 : it.k === 'mark' ? 22 : 26);
 
 function shapeSVG(sh) {
@@ -205,7 +206,10 @@ function renderSelection() {
 
 function renderProps() {
   const el = $('props'), v = S.sel && S.board?.items?.[S.sel];
-  if (!v || !editing()) { el.innerHTML = ''; return; }
+  syncSize();
+  if (!v || !editing()) { el.innerHTML = ''; el.dataset.sel = ''; return; }
+  if (el.dataset.sel === S.sel && el.contains(document.activeElement) && document.activeElement.matches('input')) { const ps = $('propSize'); if (ps && document.activeElement !== ps) ps.value = Math.round(itemPct(v) * 100); return; }
+  el.dataset.sel = S.sel;
   let h = '<h3>선택한 항목</h3>';
   if (v.k !== 'mark' && !isShape(v)) h += `<label for="propLabel">${v.k === 'text' ? '글자' : '이름표'}</label><input type="text" id="propLabel" maxlength="24" value="${esc(v.label || '')}" placeholder="${v.k === 'tok' ? '예: 1탱 홍길동' : '이름'}">`;
   if (v.k === 'tok') {
@@ -213,6 +217,7 @@ function renderProps() {
     h += `<label>역할</label><div class="row">${Object.entries(ROLES).map(([k, r]) => `<button type="button" class="chip${v.role === k ? ' is-on' : ''}" data-role="${k}">${r.n}</button>`).join('')}</div>`;
   }
   if (isShape(v) || v.k === 'text') h += `<label>색</label><div class="row">${DRAW_COLORS.map(c => `<button type="button" class="swatch${v.color === c ? ' is-on' : ''}" data-pcolor="${c}" style="background:${c}"></button>`).join('')}</div>`;
+  if (!isShape(v)) h += `<label for="propSize">크기 <b class="prop-size-val">${Math.round(itemPct(v) * 100)}%</b></label><div class="row"><input type="range" id="propSize" min="40" max="250" step="10" value="${Math.round(itemPct(v) * 100)}"><button type="button" class="chip" id="propSizeReset">원래대로</button></div>`;
   h += `<div class="row" style="margin-top:12px"><button type="button" class="btn ghost" id="propFront">맨 앞으로</button><button type="button" class="btn ghost" id="propDel">삭제</button></div>`;
   el.innerHTML = h;
 }
@@ -258,9 +263,15 @@ function setPalTab(t, keep) {
 }
 
 function syncSize() {
-  const p = tokPct(), r = $('tokSize');
-  if (r && document.activeElement !== r) r.value = p;
-  if ($('tokSizeVal')) $('tokSizeVal').textContent = p + '%';
+  const r = $('tokSize'); if (!r) return;
+  const v = S.sel && S.board?.items?.[S.sel], sizable = v && !isShape(v);
+  const mode = sizable ? 'item' : 'all', p = sizable ? Math.round(itemPct(v) * 100) : tokPct();
+  r.max = mode === 'item' ? 250 : 160;
+  r.disabled = !!(v && !sizable);
+  if (S.sizeDrag?.mode !== mode || document.activeElement !== r) r.value = p;
+  $('tokSizeVal').textContent = p + '%';
+  $('tokSizeLabel').textContent = v ? (sizable ? '선택한 아이콘' : '선/원은 크기 고정') : '공대원 전체';
+  r.closest('.size-ctl').classList.toggle('is-item', !!sizable);
 }
 
 function renderDefs() {
@@ -697,10 +708,18 @@ function bind() {
   let sizeT = null;
   $('tokSize').addEventListener('input', e => {
     if (!S.boss || !S.phase) return;
-    const v = Number(e.target.value), path = bp();
+    const v = Number(e.target.value), path = bp(), it = S.sel && S.board.items[S.sel];
+    if (it && !isShape(it)) {
+      if (!S.sizeDrag || S.sizeDrag.id !== S.sel) S.sizeDrag = { mode: 'item', id: S.sel, snap: snapshot() };
+      it.s = v === 100 ? null : v; renderBoard();
+      const id = S.sel; clearTimeout(sizeT); sizeT = setTimeout(() => write(() => S.store.update(`${path}/items/${id}`, { s: v === 100 ? null : v })), 150);
+      return;
+    }
+    S.sizeDrag = { mode: 'all' };
     S.board.tokScale = v; renderBoard();
     clearTimeout(sizeT); sizeT = setTimeout(() => write(() => S.store.set(`${path}/tokScale`, v === 100 ? null : v)), 250);
   });
+  $('tokSize').addEventListener('change', () => { if (S.sizeDrag?.mode === 'item') { S.undo.push(S.sizeDrag.snap); S.redo = []; } S.sizeDrag = null; });
   $('undoBtn').onclick = () => restore(S.undo, S.redo);
   $('redoBtn').onclick = () => restore(S.redo, S.undo);
   $('delBtn').onclick = () => deleteItem(S.sel);
@@ -748,7 +767,9 @@ function bind() {
       selectBoard(S.raid, id, undefined, true);
     } catch { toast('공략 파일이 아닙니다.'); }
   };
-  $('props').addEventListener('input', e => { if (e.target.id === 'propLabel' && S.sel) { clearTimeout(bind.lt); const v = e.target.value; bind.lt = setTimeout(() => patchItem(S.sel, { label: v.slice(0, 40) }), 350); } });
+  $('props').addEventListener('input', e => {
+    if (e.target.id === 'propSize') { const t = $('tokSize'); t.value = e.target.value; t.dispatchEvent(new Event('input')); e.target.closest('.props').querySelector('.prop-size-val').textContent = e.target.value + '%'; return; } if (e.target.id === 'propLabel' && S.sel) { clearTimeout(bind.lt); const v = e.target.value; bind.lt = setTimeout(() => patchItem(S.sel, { label: v.slice(0, 40) }), 350); } });
+  $('props').addEventListener('change', e => { if (e.target.id === 'propSize') $('tokSize').dispatchEvent(new Event('change')); });
   $('props').addEventListener('click', e => {
     const c = e.target.closest('[data-cls]'), r = e.target.closest('[data-role]'), pc = e.target.closest('[data-pcolor]');
     if (c) { const cls = c.dataset.cls || null, v = S.board.items[S.sel]; const patch = { cls }; if (cls && !CLASSES[cls].roles.includes(v.role)) patch.role = CLASSES[cls].roles[0]; patchItem(S.sel, patch); }
@@ -756,6 +777,7 @@ function bind() {
     if (pc) patchItem(S.sel, { color: pc.dataset.pcolor });
     if (e.target.id === 'propDel') deleteItem(S.sel);
     if (e.target.id === 'propFront') patchItem(S.sel, { z: Date.now() });
+    if (e.target.id === 'propSizeReset') patchItem(S.sel, { s: null });
   });
   const board = $('board');
   board.addEventListener('pointerdown', onBoardDown);
