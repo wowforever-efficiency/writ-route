@@ -172,7 +172,15 @@
   <label class="log-enc" id="logEncRow">로그의 보스 <select id="logEnc"></select></label>
   <div class="log-filter" id="logFilter">
     <label class="log-enc">공대 수준 <select id="logLevel"><option value="mid">보통 공대 (순위 중간쯤)</option><option value="safe">안정적인 킬 (사망·받은 피해 적은 순)</option><option value="top">최상위 (가장 빠른 킬)</option></select></label>
-    <div class="log-checks"><label><input type="checkbox" id="logNoDeath" checked> 사망자 없는 킬만</label><label><input type="checkbox" id="logLikeUs"> 우리 공대와 비슷한 구성만 <small id="logLikeUsNote"></small></label></div>
+    <div class="log-comp">
+      <span class="log-comp-title">공대 구성</span>
+      <label>🛡 탱커 <select id="comp_tank"></select></label>
+      <label>✚ 힐러 <select id="comp_heal"></select></label>
+      <label>⚔ 근딜 <select id="comp_melee"></select></label>
+      <label>🏹 원딜 <select id="comp_ranged"></select></label>
+      <span class="log-comp-btns"><button type="button" class="chip" id="compUs">우리 공대 구성으로</button><button type="button" class="chip" id="compAny">모두 상관없음</button></span>
+    </div>
+    <div class="log-checks"><label><input type="checkbox" id="logNoDeath" checked> 사망자 없는 킬만</label></div>
   </div>
   <div data-logpane="top"><ul class="log-list" id="logKills"></ul></div>
   <div data-logpane="url" hidden>

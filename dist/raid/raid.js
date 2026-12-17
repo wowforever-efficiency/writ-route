@@ -554,10 +554,13 @@ function teamComp() {
   teamList().forEach(m => { if (c[m.role] != null) c[m.role]++; });
   return c.tank + c.heal + c.melee + c.ranged ? c : null;
 }
+const COMP_KEYS = ['tank', 'heal', 'melee', 'ranged'];
+const compSel = r => $(`comp_${r}`);
+function compWanted() { const w = {}; COMP_KEYS.forEach(r => { const v = compSel(r).value; if (v !== '') w[r] = Number(v); }); return w; }
 function killOk(k) {
   if ($('logNoDeath').checked && k.deaths > 0) return false;
-  const c = $('logLikeUs').checked && teamComp();
-  if (c) { if (Math.abs(k.comp.tank - c.tank) > 1 || Math.abs(k.comp.heal - c.heal) > 1) return false; if (Math.abs((k.comp.melee + k.comp.ranged) - (c.melee + c.ranged)) > 3) return false; }
+  const w = compWanted();
+  for (const r of COMP_KEYS) if (w[r] != null && k.comp[r] !== w[r]) return false;
   return true;
 }
 async function startPage(enc) {
@@ -568,7 +571,8 @@ async function startPage(enc) {
 }
 async function fetchKills(enc, want) {
   const metric = $('logLevel').value === 'safe' ? 'execution' : 'speed', out = [];
-  for (let tries = 0; tries < 5 && out.length < want; tries++) {
+  const tries0 = Object.keys(compWanted()).length ? 12 : 5;
+  for (let tries = 0; tries < tries0 && out.length < want; tries++) {
     const list = await logApi().topKills(enc, LG.page, metric);
     LG.page++;
     out.push(...list.filter(killOk));
@@ -585,7 +589,7 @@ async function showKills(more) {
     const list = await fetchKills(enc, 10);
     LG.kills = LG.kills.concat(list);
     $('logKills').innerHTML = LG.kills.map((k, i) => `<li><span class="rank" title="전체 순위">${k.rank}위</span><span class="who"><b>${esc(k.guild || '(길드 없음)')}</b><small>${esc(k.region)} · ${k.size || '?'}인 · 사망 ${k.deaths ?? 0}</small></span><span class="comp">탱${k.comp.tank} 힐${k.comp.heal} 근${k.comp.melee} 원${k.comp.ranged}</span><b class="dur">${fmtDur(k.duration)}</b><button type="button" class="btn" data-logimport="${i}">가져오기</button></li>`).join('') + (!LG.done ? `<li class="more"><button type="button" class="btn ghost" id="logMore">더 보기</button></li>` : '');
-    logStatus(LG.kills.length ? '가져오면 이 보스에 새 페이즈로 추가되고, ▶ 재생으로 움직임을 볼 수 있어요.' : '조건에 맞는 킬 기록이 없어요. 아래 조건을 풀어 보세요.');
+    logStatus(LG.kills.length ? '가져오면 이 보스에 새 페이즈로 추가되고, ▶ 재생으로 움직임을 볼 수 있어요.' : '조건에 맞는 킬 기록이 없어요. 구성이나 사망자 조건을 풀어 보세요.');
   } catch (e) { logStatus('불러오지 못했어요: ' + e.message, true); }
 }
 async function importFight(code, fight, label) {
@@ -632,7 +636,8 @@ async function makeRecommend() {
     for (const role of ['tank', 'heal', 'melee', 'ranged']) { const r = R[role]; if (r) add({ k: 'tok', role, x: r.x, y: r.y, label: ROLE_KO[role] }); }
     const win = $('recoWin').selectedOptions[0].textContent;
     await addLogPhase(`추천 위치 ${logs.length}킬`, { items });
-    const lv = $('logLevel').selectedOptions[0].textContent;
+    const w = compWanted(), compTxt = Object.keys(w).length ? ` · 구성 ${COMP_KEYS.map(r => w[r] != null ? `${{ tank: '탱', heal: '힐', melee: '근', ranged: '원' }[r]}${w[r]}` : '').filter(Boolean).join(' ')}` : '';
+    const lv = $('logLevel').selectedOptions[0].textContent + compTxt;
     const lines = [`📍 추천 위치 — 워크래프트 로그 ${lv} ${logs.length}킬 기준 (${win})`, ...kills.slice(0, logs.length).map(k => `${k.rank}위. ${k.guild || '-'} ${fmtDur(k.duration)} (탱${k.comp.tank} 힐${k.comp.heal} 근${k.comp.melee} 원${k.comp.ranged}, 사망 ${k.deaths ?? 0})`)];
     if (!S.memo) await write(() => S.store.set(`boards/${S.boss}/memo`, lines.join('\n')));
     $('logDlg').close();
@@ -645,7 +650,7 @@ function bindLogs() {
   $('logBtn').onclick = async () => {
     if (!S.boss) { toast('먼저 보스를 고르세요.'); return; }
     $('logBoss').textContent = curBoss()?.name || '';
-    const c = teamComp(); $('logLikeUs').disabled = !c; $('logLikeUsNote').textContent = c ? `(우리 공대: 탱${c.tank} 힐${c.heal} 딜${c.melee + c.ranged})` : '(우리 공대 탭에 공대원을 추가하면 쓸 수 있어요)'; if (!c) $('logLikeUs').checked = false;
+    const c = teamComp(); $('compUs').disabled = !c; $('compUs').title = c ? `우리 공대: 탱${c.tank} 힐${c.heal} 근${c.melee} 원${c.ranged}` : '우리 공대 탭에 공대원을 추가하면 쓸 수 있어요';
     $('logDlg').showModal(); setLogTab(LG.tab);
     await loadEncounters();
     if (LG.tab === 'top') showKills();
@@ -653,8 +658,13 @@ function bindLogs() {
   $('logClose').onclick = () => $('logDlg').close();
   document.querySelector('.log-tabs').addEventListener('click', e => { const t = e.target.closest('[data-logtab]')?.dataset.logtab; if (t) { setLogTab(t); if (t === 'top') showKills(); } });
   $('logEnc').onchange = () => { if (LG.tab === 'top') showKills(); };
-  ['logLevel', 'logNoDeath', 'logLikeUs'].forEach(id => $(id).addEventListener('change', () => { try { localStorage.setItem('raid-log-filter', JSON.stringify({ lv: $('logLevel').value, nd: $('logNoDeath').checked, us: $('logLikeUs').checked })); } catch {} if (LG.tab === 'top') showKills(); }));
-  try { const f = JSON.parse(localStorage.getItem('raid-log-filter')); if (f) { $('logLevel').value = f.lv || 'mid'; $('logNoDeath').checked = f.nd !== false; $('logLikeUs').checked = !!f.us; } } catch {}
+  const maxN = { tank: 5, heal: 8, melee: 15, ranged: 15 };
+  COMP_KEYS.forEach(r => { compSel(r).innerHTML = '<option value="">상관없음</option>' + Array.from({ length: maxN[r] + 1 }, (_, i) => `<option value="${i}">${i}명</option>`).join(''); });
+  const saveFilter = () => { try { localStorage.setItem('raid-log-filter', JSON.stringify({ lv: $('logLevel').value, nd: $('logNoDeath').checked, comp: compWanted() })); } catch {} };
+  ['logLevel', 'logNoDeath', ...COMP_KEYS.map(r => `comp_${r}`)].forEach(id => $(id).addEventListener('change', () => { saveFilter(); if (LG.tab === 'top') showKills(); }));
+  $('compUs').onclick = () => { const c = teamComp(); if (!c) { toast('우리 공대 탭에 공대원을 먼저 추가해 주세요.'); return; } COMP_KEYS.forEach(r => { compSel(r).value = String(c[r]); }); saveFilter(); if (LG.tab === 'top') showKills(); };
+  $('compAny').onclick = () => { COMP_KEYS.forEach(r => { compSel(r).value = ''; }); saveFilter(); if (LG.tab === 'top') showKills(); };
+  try { const f = JSON.parse(localStorage.getItem('raid-log-filter')); if (f) { $('logLevel').value = f.lv || 'mid'; $('logNoDeath').checked = f.nd !== false; COMP_KEYS.forEach(r => { if (f.comp?.[r] != null) compSel(r).value = String(f.comp[r]); }); } } catch {}
   $('logKills').addEventListener('click', e => {
     if (e.target.id === 'logMore') { showKills(true); return; }
     const i = e.target.closest('[data-logimport]')?.dataset.logimport; if (i == null) return;

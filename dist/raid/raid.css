@@ -292,3 +292,10 @@ body.lobby-on .app,body.lobby-on .raid-tabs,body.lobby-on .top-right{display:non
 .log-checks label{display:flex;align-items:center;gap:4px}
 .log-checks small{color:var(--muted);font-size:11px}
 .log-list .rank{width:auto;min-width:38px;font-size:12px}
+.log-comp{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:12px;color:var(--ink);margin:2px 0 8px}
+.log-comp-title{color:var(--muted);min-width:52px}
+.log-comp label{display:flex;align-items:center;gap:4px}
+.log-comp select{background:#FFFDF9;border:1px solid var(--line);border-radius:6px;padding:3px 4px;font:inherit;font-size:12px}
+.log-comp-btns{display:flex;gap:4px;margin-left:auto}
+.log-comp .chip:disabled{opacity:.45;cursor:default}
+.log-dlg input[type=checkbox]{width:auto;padding:0;margin:0}
