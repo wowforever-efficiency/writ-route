@@ -11,7 +11,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="brand-mark">⚔</span><div><b>공대 작전판</b><small>WoW Forever</small></div></div>
+  <a class="brand" href="./" title="방 고르는 화면으로"><span class="brand-mark">⚔</span><div><b>공대 작전판</b><small>WoW Forever</small></div></a>
   <nav class="raid-tabs" id="raidTabs" aria-label="레이드"></nav>
   <div class="top-right">
     <div class="room-menu"><button type="button" class="room-btn" id="roomBtn" aria-haspopup="true" aria-expanded="false"><span class="room-dot">◆</span><span id="roomName">방</span><i>▾</i></button>
@@ -141,6 +141,10 @@
         <p class="lobby-err" id="createErr" role="alert"></p>
       </form>
     </div>
+    <section class="lobby-admin" id="adminRooms" hidden>
+      <h2>🏠 만들어진 방 <b id="adminRoomCount"></b> <small>관리자에게만 보여요</small></h2>
+      <div class="admin-room-list" id="adminRoomList"></div>
+    </section>
   </div>
 </section>
 <input type="file" id="memoFile" accept="image/*" multiple hidden>

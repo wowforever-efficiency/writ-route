@@ -93,6 +93,7 @@ export async function createStore() {
     try { base = await createFirebase(cfg); } catch (e) { console.error(e); }
   }
   base = base || createMock();
+  const indexed = new Map();
   return {
     mode: base.mode,
     async roomMeta(room) { if (!ROOM_RE.test(room)) return null; try { return await base.get(`rooms/${room}/meta`); } catch { return null; } },
@@ -104,8 +105,9 @@ export async function createStore() {
       return scope(base, room);
     },
     room: room => scope(base, room),
+    async adminRooms() { let f = null; try { f = localStorage.getItem('raid-fb-admin'); } catch {} if (!f || f !== base.uid()) return null; try { return (await base.get('roomIndex')) || {}; } catch { return null; } },
     async legacy() { try { const raids = await base.get('raids'), boards = await base.get('boards'); return raids ? { raids, boards: boards || {} } : null; } catch { return null; } },
     subMeta: (room, cb) => base.sub(`rooms/${room}/meta`, cb),
-    indexRoom(room, m) { const k = `raid-indexed:${room}`; try { if (sessionStorage.getItem(k) === m.name) return; } catch {} base.indexRoom(room, m).then(() => { try { sessionStorage.setItem(k, m.name); } catch {} }, () => {}); },
+    indexRoom(room, m) { const k = `raid-indexed:${room}`; if (indexed.get(room) === m.name) return; try { if (sessionStorage.getItem(k) === m.name) return; } catch {} indexed.set(room, m.name); base.indexRoom(room, m).then(() => { try { sessionStorage.setItem(k, m.name); } catch {} }, () => indexed.delete(room)); },
   };
 }

@@ -824,6 +824,12 @@ function showLobby(base, msg) {
   if (msg) $('joinErr').textContent = msg;
   const rec = recentRooms();
   $('recent').innerHTML = rec.length ? '<h3>최근 들어간 방</h3>' + rec.map(r => `<a href="?room=${esc(r.id)}"><span>${esc(r.name || r.id)}</span><small>${esc(r.id)}</small></a>`).join('') : '';
+  base.adminRooms().then(R => {
+    if (!R) return;
+    const rooms = Object.entries(R).map(([id, v]) => ({ id, ...v })).sort((a, b) => (b.created || 0) - (a.created || 0));
+    $('adminRooms').hidden = false; $('adminRoomCount').textContent = rooms.length;
+    $('adminRoomList').innerHTML = rooms.length ? rooms.map(r => `<a href="?room=${encodeURIComponent(r.id)}"><b>${esc(r.name)}</b><span>?room=${esc(r.id)}</span>${r.created ? `<small>${new Date(r.created).toLocaleDateString('ko-KR')} 생성</small>` : ''}</a>`).join('') : '<p class="hint">아직 등록된 방이 없어요.</p>';
+  });
   $('joinForm').onsubmit = async e => {
     e.preventDefault();
     const id = parseRoom($('joinId').value);
