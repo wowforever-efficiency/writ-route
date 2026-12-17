@@ -5,7 +5,7 @@ const STEP = 500;
 
 export function makeApi(base) {
   const call = async (query, variables) => {
-    const r = await fetch(`${base}/gql`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables, lang: 'ko' }) });
+    const r = await fetch(`${base}/gql`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables, lang: 'ko', cv: 2 }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
     if (j.errors?.length) throw new Error(j.errors[0].message || 'API error');
@@ -39,6 +39,8 @@ export function makeApi(base) {
       const d = await call('query($c:String!,$f:[Int]){ reportData{ report(code:$c){ title fights(fightIDs:$f){ id name encounterID kill startTime endTime enemyNPCs{ id gameID } } masterData{ actors{ id name type subType gameID petOwner } abilities{ gameID name icon } } playerDetails(fightIDs:$f) } } }', { c: code, f: [fightId] });
       const rep = d.reportData.report; if (!rep?.fights?.length) throw new Error('전투를 찾지 못했어요.');
       const f = rep.fights[0];
+      let encName = null;
+      try { const en = await call('query($e:Int!){ worldData{ encounter(id:$e){ name } } }', { e: f.encounterID }); encName = en.worldData.encounter?.name || null; } catch {}
       const events = [], casts = [];
       let start = f.startTime;
       for (let i = 0; i < 40 && start != null && start < f.endTime; i++) {
@@ -50,7 +52,7 @@ export function makeApi(base) {
         }
         start = ev.nextPageTimestamp;
       }
-      return { title: rep.title, fight: f, actors: rep.masterData.actors, abilities: rep.masterData.abilities || [], casts, details: rep.playerDetails?.data?.playerDetails || rep.playerDetails?.playerDetails || {}, events };
+      return { title: rep.title, encName, fight: f, actors: rep.masterData.actors, abilities: rep.masterData.abilities || [], casts, details: rep.playerDetails?.data?.playerDetails || rep.playerDetails?.playerDetails || {}, events };
     },
   };
 }
@@ -136,7 +138,7 @@ export function buildTimelapse(log, newId) {
     const id = newId(); items[id] = { ...item, x: r[0][1], y: r[0][2], z: z++ };
     if (r.length > 1) rec[id] = r;
   };
-  npcs.filter(n => n.boss).forEach(n => place(n.id, { k: 'boss', label: n.name }));
+  npcs.filter(n => n.boss).forEach(n => place(n.id, { k: 'boss', label: n.named && log.encName ? log.encName : n.name }));
   npcs.filter(n => !n.boss).slice(0, 12).forEach(n => place(n.id, { k: 'add', label: n.name.length > 10 ? n.name.slice(0, 10) : n.name }));
   const order = { tank: 0, heal: 1, melee: 2, ranged: 3 };
   [...players.values()].sort((a, b) => order[a.role] - order[b.role]).forEach(p => place(p.id, { k: 'tok', cls: p.cls, role: p.role, label: shortName(p.name), spec: p.spec }));
@@ -164,7 +166,7 @@ function buildCasts(log, players, npcs) {
     } else if (enemyIds.has(src)) {
       if (SKIP_ENEMY.test(name)) continue;
       const n = actorsById.get(src);
-      e.push([t, abOf(abId), acOf(src, [n?.name || '적', '', 'enemy'])]);
+      e.push([t, abOf(abId), acOf(src, [n?.name === log.fight.name && log.encName ? log.encName : (n?.name || '적'), '', 'enemy'])]);
     }
   }
   const dedupe = arr => arr.filter((x, i) => !(i && arr[i - 1][0] === x[0] && arr[i - 1][1] === x[1] && arr[i - 1][2] === x[2]));

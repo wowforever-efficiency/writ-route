@@ -599,9 +599,9 @@ async function importFight(code, fight, label) {
     const log = await logApi().fight(code, fight);
     const tl = buildTimelapse(log, () => S.store.id());
     const dur = fmtDur(tl.rec.dur);
-    await addLogPhase(`로그 ${label || log.fight.name} ${dur}`, { items: tl.items, rec: tl.rec, tokScale: 80, src: { code, fight }, ...(tl.casts ? { casts: tl.casts } : {}) });
+    await addLogPhase(`로그 ${label || log.encName || log.fight.name} ${dur}`, { items: tl.items, rec: tl.rec, tokScale: 80, src: { code, fight }, ...(tl.casts ? { casts: tl.casts } : {}) });
     $('logDlg').close();
-    toast(`${log.fight.name} 전투(${dur}, ${tl.playerCount}명)를 가져왔어요. ▶ 재생을 눌러 보세요.`);
+    toast(`${log.encName || log.fight.name} 전투(${dur}, ${tl.playerCount}명)를 가져왔어요. ▶ 재생을 눌러 보세요.`);
   } catch (e) { logStatus('가져오지 못했어요: ' + e.message, true); }
   LG.busy = false;
 }
@@ -632,7 +632,7 @@ async function makeRecommend() {
     const R = buildRecommend(logs, { from: from * 1000, to: to ? to * 1000 : Infinity });
     const items = {}; let z = Date.now();
     const add = it => { items[S.store.id()] = { ...it, z: z++ }; };
-    if (R.boss) add({ k: 'boss', x: R.boss.x, y: R.boss.y, label: logs[0]?.fight.name || '보스' });
+    if (R.boss) add({ k: 'boss', x: R.boss.x, y: R.boss.y, label: logs[0]?.encName || logs[0]?.fight.name || '보스' });
     for (const role of ['tank', 'heal', 'melee', 'ranged']) { const r = R[role]; if (r) add({ k: 'tok', role, x: r.x, y: r.y, label: ROLE_KO[role] }); }
     const win = $('recoWin').selectedOptions[0].textContent;
     await addLogPhase(`추천 위치 ${logs.length}킬`, { items });
