@@ -432,7 +432,7 @@ function posAt(tr, t) {
   return [t, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 }
 function applyFrame() {
-  const trails = $('trails');
+  const trails = $('trails'); if (!trails) return;
   if (!R.active && !R.on) { trails.innerHTML = ''; return; }
   const t = R.t, ids = new Set([...Object.keys(recTracks()), ...Object.keys(R.take || {})]);
   let tr = '';
