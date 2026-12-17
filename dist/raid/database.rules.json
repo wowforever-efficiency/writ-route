@@ -1,15 +1,102 @@
 {
   "rules": {
-    "config": { ".read": false, ".write": false },
+    "config": {
+      ".read": false,
+      ".write": false
+    },
     "editors": {
+      ".read": false,
+      ".write": false
+    },
+    "raids": {
+      ".read": true,
+      ".write": false
+    },
+    "boards": {
+      ".read": true,
+      ".write": false
+    },
+    "live": {
+      ".read": true,
+      ".write": false
+    },
+    "rooms": {
+      "$room": {
+        "meta": {
+          ".read": true,
+          ".write": "auth != null && $room.matches(/^[a-z0-9-]{3,20}$/) && (!data.exists() ? newData.parent().child('pw').exists() : root.child('rooms').child($room).child('editors').child(auth.uid).val() === root.child('rooms').child($room).child('pw').val())",
+          ".validate": "newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 30"
+        },
+        "pw": {
+          ".read": false,
+          ".write": "auth != null && (!data.exists() || root.child('rooms').child($room).child('editors').child(auth.uid).val() === data.val())",
+          ".validate": "newData.isString() && newData.val().length === 64"
+        },
+        "editors": {
+          ".read": false,
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isString() && newData.val() === newData.parent().parent().child('pw').val()"
+          }
+        },
+        "raids": {
+          ".read": true,
+          ".write": "auth != null && root.child('rooms').child($room).child('editors').child(auth.uid).val() === root.child('rooms').child($room).child('pw').val()"
+        },
+        "boards": {
+          ".read": true,
+          ".write": "auth != null && root.child('rooms').child($room).child('editors').child(auth.uid).val() === root.child('rooms').child($room).child('pw').val()"
+        },
+        "live": {
+          ".read": true,
+          ".write": "auth != null && root.child('rooms').child($room).child('editors').child(auth.uid).val() === root.child('rooms').child($room).child('pw').val()"
+        }
+      }
+    },
+    "admins": {
       ".read": false,
       "$uid": {
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.isString() && newData.val() === root.child('config/password').val()"
       }
     },
-    "raids": { ".read": true, ".write": "auth != null && root.child('editors').child(auth.uid).val() === root.child('config/password').val()" },
-    "boards": { ".read": true, ".write": "auth != null && root.child('editors').child(auth.uid).val() === root.child('config/password').val()" },
-    "live": { ".read": true, ".write": "auth != null && root.child('editors').child(auth.uid).val() === root.child('config/password').val()" }
+    "fbLast": {
+      ".read": false,
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.val() === now && (!data.exists() || now - data.val() > 30000)"
+      }
+    },
+    "feedback": {
+      ".read": true,
+      "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid && newData.parent().parent().child('fbLast').child(auth.uid).val() === now) || (data.exists() && !newData.exists() && data.child('uid').val() === auth.uid) || root.child('admins').child(auth.uid).val() === root.child('config/password').val())",
+        ".validate": "newData.hasChildren(['cat', 'body', 'uid', 't']) && newData.child('body').isString() && newData.child('body').val().length >= 2 && newData.child('body').val().length <= 1000",
+        "cat": {
+          ".validate": "newData.isString() && newData.val().matches(/^(fix|add|etc)$/)"
+        },
+        "nick": {
+          ".validate": "newData.isString() && newData.val().length <= 20"
+        },
+        "status": {
+          ".validate": "newData.isString() && newData.val().matches(/^(doing|done|hold)$/) && root.child('admins').child(auth.uid).val() === root.child('config/password').val()"
+        },
+        "reply": {
+          ".validate": "newData.isString() && newData.val().length <= 1000 && root.child('admins').child(auth.uid).val() === root.child('config/password').val()"
+        },
+        "t": {
+          ".validate": "data.exists() ? newData.val() === data.val() : newData.val() === now"
+        },
+        "uid": {
+          ".validate": "!data.exists() || newData.val() === data.val()"
+        },
+        "body": {
+          ".validate": "newData.isString()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
   }
 }
