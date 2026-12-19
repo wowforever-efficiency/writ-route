@@ -328,3 +328,24 @@ body.lobby-on .app,body.lobby-on .raid-tabs,body.lobby-on .top-right{display:non
 .cast-list .cn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cast-list .cw{font-size:10px;max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:1100px){.cast-panel{width:180px}}
+.pat-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.pat-filter{display:flex;flex-wrap:wrap;gap:5px}
+.pat-filter .chip.is-on{border-color:var(--c,var(--gold));color:var(--c,var(--gold2));background:#fff;font-weight:700}
+.pat-pick{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.pat-pick select{background:#FFFDF9;border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit;font-size:12px;color:var(--ink);max-width:240px}
+.pat-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px;max-height:380px;overflow-y:auto;padding-right:2px}
+.pat-card{background:#FFFDF9;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:8px;padding:8px 10px;transition:box-shadow .2s,background .2s}
+.pat-card.flash{animation:patFlash 1.6s ease}
+@keyframes patFlash{0%,40%{background:#FCE9C8;box-shadow:0 0 0 3px #C08A3E55}100%{background:#FFFDF9;box-shadow:none}}
+.pat-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pat-top img{width:20px;height:20px;border-radius:4px;flex:none}
+.pat-top b{font-size:13px;color:var(--ink)}
+.pat-top small{font-size:11px;color:var(--muted)}
+.pat-tag{margin-left:auto;font-size:10px;font-weight:700;color:var(--c);border:1px solid var(--c);border-radius:10px;padding:0 7px;line-height:17px}
+.pat-cnt{font-size:10px;color:var(--red);background:#FBE0DA;border-radius:10px;padding:0 7px;line-height:17px}
+.pat-desc{margin:5px 0 0;font-size:12px;line-height:1.6;color:var(--ink)}
+.pat-tip{margin:4px 0 0;font-size:12px;line-height:1.55;color:var(--gold2)}
+.pat-tip::before{content:'대응 · ';font-weight:700}
+.pat-extra{margin:8px 0 0;font-size:11px;color:var(--muted)}
+.pat-src{margin:8px 0 0;font-size:10px;color:var(--muted);line-height:1.5}
+.patterns .hint{margin:0}

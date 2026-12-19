@@ -110,6 +110,15 @@
       <div class="memo-head"><button type="button" class="memo-toggle" id="rolesToggle" aria-expanded="true">🛡 <b>공대원 역할</b> <span id="rolesBoss"></span><i>▾</i></button><span class="memo-state" id="rolesState"></span></div>
       <div class="memo-body"><div class="roles-list" id="rolesList"></div></div>
     </section>
+    <section class="memo patterns" id="patterns" hidden>
+      <div class="memo-head"><button type="button" class="memo-toggle" id="patToggle" aria-expanded="true">📖 <b>보스 패턴</b> <span id="patBoss"></span><i>▾</i></button><span class="memo-state" id="patState"></span></div>
+      <div class="memo-body">
+        <div class="pat-tools"><div class="pat-filter" id="patFilter"></div><label class="pat-pick edit-only">패턴 연결 <select id="patPick" aria-label="이 보스에 연결할 패턴"></select></label></div>
+        <div class="pat-list" id="patList"></div>
+        <p class="pat-extra" id="patExtra" hidden></p>
+        <p class="pat-src" id="patSrc"></p>
+      </div>
+    </section>
     <div class="save-bar">
       <span id="syncNote" class="sync"></span>
       <div class="save-actions">

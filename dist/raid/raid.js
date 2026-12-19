@@ -1,5 +1,6 @@
 import { createStore, ROOM_RE } from './store.js?v=__V__';
 import { makeApi, parseReportUrl, buildTimelapse, buildRecommend, fmtDur, ZONES } from './logs.js?v=__V__';
+import { PATTERNS, TAGS, PATTERN_SOURCE, patternById, matchPattern, skillKey } from './patterns.js?v=__V__';
 
 const RAIDS = [{ id: 'underground', name: '지하심굴' }, { id: 'hyjal', name: '하이잘 정상' }];
 const CLASSES = {
@@ -316,6 +317,70 @@ function renderMemo() {
   $('memoView').textContent = S.memo || '';
   const ta = $('memoText');
   if (document.activeElement !== ta) ta.value = S.memo || '';
+  renderPatterns();
+}
+
+const P = { filter: '', key: null };
+function enemyCasts() {
+  const c = castData(), m = new Map();
+  if (!c) return m;
+  const ab = castArr(c.ab);
+  for (const x of castArr(c.e)) {
+    const a = ab[x[1]]; if (!a?.[0]) continue;
+    const k = skillKey(a[0]), o = m.get(k) || { name: a[0], icon: a[1], n: 0 };
+    o.n++; m.set(k, o);
+  }
+  return m;
+}
+function curPattern(casts) {
+  const boss = curBoss();
+  if (!boss || boss.pattern === 'none') return null;
+  if (boss.pattern) return patternById(boss.pattern);
+  return matchPattern(S.raid, boss.name, [...(casts || enemyCasts()).values()].map(o => o.name));
+}
+function renderPatterns() {
+  const boss = curBoss(), ed = editing(), casts = enemyCasts(), p = curPattern(casts);
+  $('patterns').hidden = !boss || (!p && !ed);
+  if ($('patterns').hidden) { P.key = null; return; }
+  const ck = [...casts.values()].map(o => o.name + o.n).join(',');
+  const key = [S.boss, boss.name, boss.pattern || '', p?.id || '', ed, P.filter, ck].join('|');
+  if (key === P.key) return;
+  P.key = key;
+  $('patBoss').textContent = `· ${boss.name}`;
+  $('patState').textContent = p ? `${p.ko} · ${p.en}${ed ? (boss.pattern && boss.pattern !== 'none' ? ' (직접 연결)' : ' (자동 연결)') : ''}` : '';
+  if (ed) {
+    const cur = boss.pattern || '';
+    const group = rid => PATTERNS.filter(x => x.raid === rid).map(x => `<option value="${x.id}"${x.id === cur ? ' selected' : ''}>${esc(x.ko)} (${esc(x.en)})</option>`).join('');
+    $('patPick').innerHTML = `<option value=""${cur ? '' : ' selected'}>자동 (보스 이름으로 찾기)</option>` + RAIDS.map(r => `<optgroup label="${esc(r.name)}">${group(r.id)}</optgroup>`).join('') + `<option value="none"${cur === 'none' ? ' selected' : ''}>패턴 숨기기</option>`;
+  }
+  if (!p) {
+    $('patFilter').innerHTML = '';
+    $('patList').innerHTML = `<p class="hint">${boss.pattern === 'none' ? '이 보스는 패턴을 숨겨 두었어요.' : '보스 이름으로 맞는 패턴을 찾지 못했어요. 오른쪽 "패턴 연결"에서 골라 주세요.'}</p>`;
+    $('patExtra').hidden = true; $('patSrc').textContent = '';
+    return;
+  }
+  const tags = [...new Set(p.skills.map(k => k[2]))];
+  if (P.filter && !tags.includes(P.filter)) P.filter = '';
+  $('patFilter').innerHTML = `<button type="button" class="chip${P.filter ? '' : ' is-on'}" data-pfilter="">전체 ${p.skills.length}</button>` + tags.map(t => `<button type="button" class="chip${P.filter === t ? ' is-on' : ''}" data-pfilter="${t}" style="--c:${TAGS[t].c}">${TAGS[t].n}</button>`).join('');
+  const rows = p.skills.filter(k => !P.filter || k[2] === P.filter);
+  $('patList').innerHTML = rows.map(k => {
+    const t = TAGS[k[2]] || TAGS.info, c = casts.get(skillKey(k[0]));
+    return `<article class="pat-card" data-pskill="${esc(skillKey(k[0]))}" style="--c:${t.c}"><div class="pat-top">${c?.icon ? `<img src="${ICON_BASE}${esc(c.icon)}" alt="" loading="lazy">` : ''}<b>${esc(k[1])}</b><small>${esc(k[0])}</small><span class="pat-tag">${t.n}</span>${c ? `<span class="pat-cnt" title="이 페이즈 로그에서 쓴 횟수">로그 ${c.n}회</span>` : ''}</div><p class="pat-desc">${esc(k[3])}</p>${k[4] ? `<p class="pat-tip">${esc(k[4])}</p>` : ''}</article>`;
+  }).join('');
+  const known = new Set(p.skills.map(k => skillKey(k[0])));
+  const extra = [...casts.entries()].filter(([k]) => !known.has(k)).map(([, o]) => o.name);
+  $('patExtra').hidden = !extra.length;
+  $('patExtra').textContent = extra.length ? `로그에만 있는 스킬(설명 없음): ${extra.join(', ')}` : '';
+  $('patSrc').textContent = PATTERN_SOURCE;
+}
+function flashPattern(name) {
+  if ($('patterns').hidden || $('patterns').classList.contains('collapsed')) return;
+  const k = skillKey(name);
+  let card = $('patList').querySelector(`[data-pskill="${CSS.escape(k)}"]`);
+  if (!card && P.filter) { P.filter = ''; P.key = null; renderPatterns(); card = $('patList').querySelector(`[data-pskill="${CSS.escape(k)}"]`); }
+  if (!card) return;
+  card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
 }
 
 function renderAll() { renderRaidTabs(); renderBosses(); renderPhases(); renderBoard(); renderMemo(); }
@@ -685,7 +750,7 @@ function renderCastPanels() {
   const c = castData(), wrap = $('castPanels');
   if (!wrap) return;
   wrap.hidden = !c;
-  if (!c) { CL.key = null; return; }
+  if (!c) { CL.key = null; renderPatterns(); return; }
   const key = `${S.boss}/${S.phase}/${castArr(c.e).length}/${castArr(c.a).length}/${CL.filter}`;
   if (key === CL.key) return;
   CL.key = key;
@@ -705,6 +770,7 @@ function renderCastPanels() {
   sel.innerHTML = '<option value="">아군 전체</option>' + ac.map((w, i) => w[2] !== 'enemy' && castArr(c.a).some(x => x[2] === i) ? `<option value="${i}"${String(i) === cur ? ' selected' : ''}>${esc(w[0])}</option>` : '').join('');
   CL.idx = { e: -2, a: -2 }; CL.now = { e: [], a: [] };
   syncCasts(true);
+  renderPatterns();
 }
 function syncCasts(force) {
   if (!castData() || $('castPanels').hidden) return;
@@ -737,7 +803,9 @@ function bindCasts() {
     try { if (localStorage.getItem(`raid-cast-${side}`) === '1') panel.classList.add('collapsed'); } catch {}
     $(`castToggle${side}`).onclick = () => { const c = panel.classList.toggle('collapsed'); try { localStorage.setItem(`raid-cast-${side}`, c ? '1' : ''); } catch {} };
     $(`castList${side}`).addEventListener('click', e => {
-      const li = e.target.closest('[data-t]'); if (!li || !recDur()) return;
+      const li = e.target.closest('[data-t]');
+      if (li && side === 'E') flashPattern(li.querySelector('.cn')?.textContent || '');
+      if (!li || !recDur()) return;
       R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(li.dataset.t); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); syncCasts(true);
     });
   }
@@ -1043,6 +1111,12 @@ function bind() {
   $('imgView').addEventListener('click', e => { if (!e.target.closest('#imgPrev,#imgNext')) $('imgView').close(); });
   $('imgView').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { S.viewIdx--; showImg(); } if (e.key === 'ArrowRight') { S.viewIdx++; showImg(); } });
   $('rolesToggle').onclick = () => { const m = $('roles'), c = m.classList.toggle('collapsed'); $('rolesToggle').setAttribute('aria-expanded', !c); try { localStorage.setItem('raid-roles-collapsed', c ? '' : '0'); } catch {} };
+  $('patToggle').onclick = () => { const m = $('patterns'), c = m.classList.toggle('collapsed'); $('patToggle').setAttribute('aria-expanded', !c); try { localStorage.setItem('raid-pat-collapsed', c ? '1' : ''); } catch {} };
+  $('patFilter').onclick = e => { const b = e.target.closest('[data-pfilter]'); if (!b) return; P.filter = b.dataset.pfilter; renderPatterns(); };
+  $('patPick').onchange = async e => {
+    const v = e.target.value, id = S.boss; if (!id) return;
+    await write(() => v ? S.store.set(`raids/${S.raid}/bosses/${id}/pattern`, v) : S.store.remove(`raids/${S.raid}/bosses/${id}/pattern`), v === 'none' ? '이 보스의 패턴을 숨겼어요.' : v ? '패턴을 연결했어요.' : '보스 이름으로 자동 연결해요.');
+  };
   const roleT = {};
   $('rolesList').addEventListener('input', e => {
     const id = e.target.dataset.roleof; if (!id) return;
@@ -1302,7 +1376,7 @@ async function main() {
   const right = document.querySelector('.top-right');
   $('modeChip').insertAdjacentHTML('beforebegin', '<label class="mode-chip" id="followWrap" title="공대장이 보고 있는 보스·페이즈로 자동 이동"><input type="checkbox" id="followBox" checked> 공대장 화면 따라가기</label>');
   $('followBox').onchange = e => setFollow(e.target.checked);
-  try { S.palTab = localStorage.getItem('raid-pal-tab') || null; if (localStorage.getItem('raid-memo-collapsed')) { $('memo').classList.add('collapsed'); $('memoToggle').setAttribute('aria-expanded', 'false'); } if (localStorage.getItem('raid-roles-collapsed') !== '0') { $('roles').classList.add('collapsed'); $('rolesToggle').setAttribute('aria-expanded', 'false'); } } catch {}
+  try { S.palTab = localStorage.getItem('raid-pal-tab') || null; if (localStorage.getItem('raid-memo-collapsed')) { $('memo').classList.add('collapsed'); $('memoToggle').setAttribute('aria-expanded', 'false'); } if (localStorage.getItem('raid-roles-collapsed') !== '0') { $('roles').classList.add('collapsed'); $('rolesToggle').setAttribute('aria-expanded', 'false'); } if (localStorage.getItem('raid-pat-collapsed')) { $('patterns').classList.add('collapsed'); $('patToggle').setAttribute('aria-expanded', 'false'); } } catch {}
   const chip = $('modeChip');
   if (S.store.mode === 'test') { chip.textContent = '테스트 모드'; chip.classList.add('is-test'); $('syncNote').textContent = '실시간 저장소가 연결되지 않아 이 브라우저에만 저장됩니다.'; }
   else { chip.textContent = '● 실시간'; $('syncNote').textContent = '고친 내용은 자동으로 저장되고, 이 방을 보는 사람 모두에게 바로 반영됩니다.'; }
