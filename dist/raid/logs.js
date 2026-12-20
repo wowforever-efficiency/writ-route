@@ -41,20 +41,21 @@ export function makeApi(base) {
       const f = rep.fights[0];
       let encName = null;
       try { const en = await call('query($e:Int!){ worldData{ encounter(id:$e){ name zone{ encounters{ id name } } } } }', { e: f.encounterID }); const ec = en.worldData.encounter; encName = ec?.zone?.encounters?.find(x => x.id === f.encounterID)?.name || ec?.name || null; } catch {}
-      const events = [], casts = [], hits = [];
+      const events = [], casts = [], hits = [], begins = [];
       const playerIds = new Set(rep.masterData.actors.filter(a => a.type === 'Player').map(a => a.id)), petIds = new Set(rep.masterData.actors.filter(a => a.type === 'Pet').map(a => a.id));
       let start = f.startTime;
       for (let i = 0; i < 40 && start != null && start < f.endTime; i++) {
         const e = await call('query($c:String!,$f:[Int],$s:Float,$e:Float){ reportData{ report(code:$c){ events(fightIDs:$f, startTime:$s, endTime:$e, includeResources:true, limit:10000){ data nextPageTimestamp } } } }', { c: code, f: [fightId], s: start, e: f.endTime });
         const ev = e.reportData.report.events;
         for (const x of ev.data || []) {
+          if (x.type === 'begincast' && x.abilityGameID) begins.push([x.timestamp, x.sourceID, x.abilityGameID, x.duration || 0]);
           if (x.type === 'cast' && x.abilityGameID) casts.push([x.timestamp, x.sourceID, x.abilityGameID, x.targetID]);
           else if ((x.type === 'damage' || x.type === 'applydebuff') && x.abilityGameID && playerIds.has(x.targetID) && !playerIds.has(x.sourceID) && !petIds.has(x.sourceID)) hits.push([x.timestamp, x.sourceID, x.abilityGameID, x.targetID, x.type === 'damage' ? (x.amount || 0) + (x.absorbed || 0) : 0]);
           if (x.x !== undefined && x.resourceActor) events.push([x.timestamp, x.resourceActor === 1 ? x.sourceID : x.targetID, x.x, x.y, x.hitPoints, x.maxHitPoints]);
         }
         start = ev.nextPageTimestamp;
       }
-      return { title: rep.title, encName, fight: f, actors: rep.masterData.actors, abilities: rep.masterData.abilities || [], casts, hits, details: rep.playerDetails?.data?.playerDetails || rep.playerDetails?.playerDetails || {}, events };
+      return { title: rep.title, encName, fight: f, actors: rep.masterData.actors, abilities: rep.masterData.abilities || [], casts, hits, begins, details: rep.playerDetails?.data?.playerDetails || rep.playerDetails?.playerDetails || {}, events };
     },
   };
 }
@@ -210,7 +211,26 @@ function buildCasts(log, players, npcs, itemOf = new Map()) {
     return row;
   });
   const dedupe = arr => arr.filter((x, i) => !(i && arr[i - 1][0] === x[0] && arr[i - 1][1] === x[1] && arr[i - 1][2] === x[2] && !x[3] && !arr[i - 1][3]));
-  return { ab, ac, e: dedupe(enemy).slice(0, 3000), a: dedupe(a).slice(0, 6000) };
+  const bySrc = new Map();
+  for (const c of log.casts || []) { if (!bySrc.has(c[1])) bySrc.set(c[1], []); bySrc.get(c[1]).push(c); }
+  const bSrc = new Map();
+  for (const b of log.begins || []) { if (!bSrc.has(b[1])) bSrc.set(b[1], []); bSrc.get(b[1]).push(b); }
+  const b = [];
+  for (const [src, list] of bSrc) {
+    const isAlly = players.has(src), isEnemy = enemyIds.has(src);
+    if (!isAlly && !isEnemy) continue;
+    const cs = bySrc.get(src) || [];
+    list.forEach((bg, i) => {
+      const [ts, , abId, d] = bg; if (ts < t0) return;
+      const nextBegin = list[i + 1]?.[0] ?? Infinity;
+      const done = cs.find(c => c[0] >= ts && c[2] === abId && c[0] - ts <= 15000 && c[0] <= nextBegin + 50);
+      let end = done ? done[0] : Math.min(nextBegin, ts + (d || 3000));
+      if (end <= ts) end = ts + 300;
+      b.push([Math.round((ts - t0) / 100), abOf(abId), isAlly ? allyOf(src) : enemyOf(src), Math.round((end - t0) / 100), done ? 1 : 0, isAlly ? 1 : 0]);
+    });
+  }
+  b.sort((p, q) => p[0] - q[0]);
+  return { ab, ac, e: dedupe(enemy).slice(0, 3000), a: dedupe(a).slice(0, 6000), b: b.slice(0, 5000) };
 }
 
 export function buildRecommend(logs, opts = {}) {

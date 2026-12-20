@@ -796,12 +796,16 @@ function renderHp() {
   const key = `${S.boss}/${S.phase}/${bars.map(b => b.name).join('|')}`;
   if (box.dataset.key !== key) {
     box.dataset.key = key;
-    box.innerHTML = bars.map((b, i) => `<div class="hp-bar" data-i="${i}"><div class="hp-fill"></div><span class="hp-name">${esc(b.name)}</span><b class="hp-pct">100%</b></div>`).join('');
+    box.innerHTML = bars.map((b, i) => `<div class="hp-bar" data-i="${i}"><div class="hp-fill"></div><span class="hp-name">${esc(b.name)}</span><b class="hp-pct">100%</b></div><div class="boss-cast" data-bc="${esc(b.name)}" hidden><i></i><span></span></div>`).join('');
   }
   syncHp();
 }
 function syncHp() {
-  const bars = hpData(); if (!bars.length) return;
+  const bars = hpData();
+  if (bars.length) syncHpBars(bars);
+  syncCasting(); syncPop();
+}
+function syncHpBars(bars) {
   const t = (R.active ? R.t : 0) / 100, box = $('hpBars');
   bars.forEach((b, i) => {
     const pts = Array.isArray(b.pts) ? b.pts : Object.values(b.pts);
@@ -840,11 +844,76 @@ function syncCasts(force, jump) {
     }
   }
 }
+
+function activeBegins(t, ally) {
+  const c = castData(); if (!c || !R.active) return [];
+  const out = [];
+  for (const x of castArr(c.b)) { if (x[0] * 100 > t) break; if (x[5] === (ally ? 1 : 0) && t < x[3] * 100) out.push(x); }
+  return out;
+}
+function castRowHtml(x, t, ab, ac) {
+  const a = ab[x[1]] || ['?', ''], who = ac[x[2]] || ['?', '', ''];
+  let col = CLASSES[who[1]]?.c || ROLES[who[2]]?.c || '#B7463A'; if (who[1] === 'priest' || who[1] === 'rogue') col = '#8A715A';
+  const k = Math.max(0, Math.min(1, (t - x[0] * 100) / Math.max(100, (x[3] - x[0]) * 100)));
+  const left = Math.max(0, (x[3] * 100 - t) / 1000);
+  const cut = !x[4] && k > 0.85;
+  return { a, who, col, k, left, cut };
+}
+function syncCasting() {
+  const panel = $('castPanelB'), c = castData();
+  const has = !!c && castArr(c.b).some(x => x[5] === 1);
+  if (panel) panel.hidden = !has;
+  const t = R.t, ab = c ? castArr(c.ab) : [], ac = c ? castArr(c.ac) : [];
+  if (has && !panel.classList.contains('collapsed')) {
+    const list = activeBegins(t, true);
+    $('castCountB').textContent = R.active ? list.length : '';
+    $('castListB').innerHTML = !R.active ? '<li class="cast-empty">▶ 재생하면 그 시점에 시전 중인 스킬이 나와요.</li>' : !list.length ? '<li class="cast-empty">지금 시전 중인 아군이 없어요.</li>' : list.map(x => {
+      const r = castRowHtml(x, t, ab, ac);
+      return `<li class="cb${r.cut ? ' cut' : ''}">${r.a[1] ? `<img src="${ICON_BASE}${esc(r.a[1])}" alt="">` : '<i></i>'}<span class="cn">${esc(r.a[0])}</span><span class="cw" style="color:${r.col}">${esc(r.who[0])}</span><span class="st">${x[4] ? r.left.toFixed(1) + '초' : '중단'}</span><span class="bar"><i style="width:${(r.k * 100).toFixed(0)}%"></i></span></li>`;
+    }).join('');
+  }
+  const box = $('hpBars');
+  if (box && !box.hidden) {
+    const en = activeBegins(t, false);
+    box.querySelectorAll('[data-bc]').forEach(el => {
+      const x = en.find(e => (ac[e[2]] || [])[0] === el.dataset.bc) || null;
+      el.hidden = !x;
+      if (x) { const r = castRowHtml(x, t, ab, ac); el.querySelector('i').style.width = (r.k * 100).toFixed(0) + '%'; el.querySelector('span').textContent = `${r.a[0]}  ${x[4] ? r.left.toFixed(1) + '초' : '중단'}`; }
+    });
+  }
+}
+function syncPop() {
+  const pop = $('castPop'); if (!pop || pop.hidden) return;
+  const c = castData(); if (!c || !R.active) { pop.hidden = true; return; }
+  const ac = castArr(c.ac), ab = castArr(c.ab), idx = Number(pop.dataset.ac), who = ac[idx]; if (!who) { pop.hidden = true; return; }
+  const t = R.t, now = castArr(c.b).find(x => x[2] === idx && x[0] * 100 <= t && t < x[3] * 100);
+  const recent = []; for (const x of castArr(c.a)) { if (x[0] * 100 > t) break; if (x[2] === idx) recent.push(x); }
+  let col = CLASSES[who[1]]?.c || ROLES[who[2]]?.c || '#888'; if (who[1] === 'priest' || who[1] === 'rogue') col = '#8A715A';
+  let nowHtml = '<div class="now none">지금 시전 중인 스킬이 없어요.</div>';
+  if (now) { const r = castRowHtml(now, t, ab, ac); nowHtml = `<div class="now">⏳ <b>${esc(r.a[0])}</b> ${now[4] ? `${r.left.toFixed(1)}초 남음` : '(중단됨)'}<div class="bar"><i style="width:${(r.k * 100).toFixed(0)}%"></i></div></div>`; }
+  pop.innerHTML = `<h4><span style="color:${col}">${esc(who[0])}</span><small>${fmtDur(t)} 기준</small></h4>${nowHtml}<ul>${recent.slice(-6).reverse().map(x => { const a = ab[x[1]] || ['?', '']; return `<li><span class="ct">${fmtDur(x[0] * 100)}</span>${a[1] ? `<img src="${ICON_BASE}${esc(a[1])}" alt="">` : ''}<span>${esc(a[0])}</span></li>`; }).join('') || '<li>아직 사용한 스킬이 없어요.</li>'}</ul>`;
+}
+function bindCastPop() {
+  const board = $('board'), pop = $('castPop'), wrap = $('boardWrap');
+  board.addEventListener('click', e => {
+    if (!R.active || R.on) { pop.hidden = true; return; }
+    const id = e.target.closest('[data-id]')?.dataset.id, c = castData();
+    if (!id || !c) { pop.hidden = true; return; }
+    const idx = castArr(c.ac).findIndex(w => w && w[3] === id);
+    if (idx < 0) { pop.hidden = true; return; }
+    const wr = wrap.getBoundingClientRect();
+    pop.dataset.ac = idx; pop.hidden = false; syncPop();
+    const x = Math.min(wr.width - pop.offsetWidth - 8, e.clientX - wr.left + 14), y = Math.min(wr.height - pop.offsetHeight - 8, e.clientY - wr.top + 14);
+    pop.style.left = Math.max(8, x) + 'px'; pop.style.top = Math.max(8, y) + 'px';
+  });
+}
+
 function bindCasts() {
-  for (const side of ['E', 'A']) {
+  for (const side of ['E', 'A', 'B']) {
     const panel = $(`castPanel${side}`);
     try { if (localStorage.getItem(`raid-cast-${side}`) === '1') panel.classList.add('collapsed'); } catch {}
-    $(`castToggle${side}`).onclick = () => { const c = panel.classList.toggle('collapsed'); try { localStorage.setItem(`raid-cast-${side}`, c ? '1' : ''); } catch {} };
+    $(`castToggle${side}`).onclick = () => { const c = panel.classList.toggle('collapsed'); try { localStorage.setItem(`raid-cast-${side}`, c ? '1' : ''); } catch {} syncCasting(); };
+    if (side === 'B') continue;
     $(`castList${side}`).addEventListener('click', e => {
       const li = e.target.closest('[data-t]');
       if (li && side === 'E') flashPattern(li.querySelector('.cn')?.textContent || '');
@@ -943,6 +1012,7 @@ function onBoardDown(e) {
   if (!editing() || !S.boss) return;
   const p = svgPoint(e), target = e.target.closest('[data-id],[data-handle]');
   if (R.active && !R.on) {
+    if (target) return;
     if (!S.playHint) { S.playHint = true; toast('재생 중에는 판을 편집할 수 없어요. ⏮를 누르면 원래 배치로 돌아와 편집할 수 있어요.'); }
     return;
   }
@@ -1437,7 +1507,7 @@ async function main() {
   });
   S.store.sub('live', v => { S.live = v; if (v && S.follow && !editing() && (v.raid !== S.raid || v.boss !== S.boss || v.phase !== S.phase)) selectBoard(v.raid, v.boss, v.phase); });
   if (S.store.isEditor()) setEditing(true);
-  bindPalette(); bindZoom(); bindRec(); bindLogs(); bindCasts();
+  bindPalette(); bindZoom(); bindRec(); bindLogs(); bindCasts(); bindCastPop();
   window.addEventListener('hashchange', () => { const [r, b, p] = location.hash.slice(1).split('/'); if (r !== S.raid || b !== S.boss || p !== S.phase) selectBoard(r || RAIDS[0].id, b, p, true); });
 }
 main();

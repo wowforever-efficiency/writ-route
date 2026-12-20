@@ -87,15 +87,24 @@
       <div class="empty" id="emptyNote"></div>
       <div class="hp-bars" id="hpBars" hidden></div>
       <div class="cast-panels" id="castPanels" hidden>
-        <section class="cast-panel left" id="castPanelA">
-          <button type="button" class="cast-head" id="castToggleA"><b>🛡 아군 스킬</b><span id="castCountA"></span><i>▾</i></button>
-          <div class="cast-body"><select id="castWho" aria-label="아군 고르기"></select><ul class="cast-list" id="castListA"></ul></div>
-        </section>
-        <section class="cast-panel right" id="castPanelE">
-          <button type="button" class="cast-head" id="castToggleE"><b>💀 적 스킬</b><span id="castCountE"></span><i>▾</i></button>
-          <div class="cast-body"><ul class="cast-list" id="castListE"></ul></div>
-        </section>
+        <div class="cast-col left">
+          <section class="cast-panel" id="castPanelA">
+            <button type="button" class="cast-head" id="castToggleA"><b>🛡 아군 스킬</b><span id="castCountA"></span><i>▾</i></button>
+            <div class="cast-body"><select id="castWho" aria-label="아군 고르기"></select><ul class="cast-list" id="castListA"></ul></div>
+          </section>
+          <section class="cast-panel casting" id="castPanelB" hidden>
+            <button type="button" class="cast-head" id="castToggleB"><b>⏳ 시전 중</b><span id="castCountB"></span><i>▾</i></button>
+            <div class="cast-body"><ul class="cast-list" id="castListB"></ul></div>
+          </section>
+        </div>
+        <div class="cast-col right">
+          <section class="cast-panel" id="castPanelE">
+            <button type="button" class="cast-head" id="castToggleE"><b>💀 적 스킬</b><span id="castCountE"></span><i>▾</i></button>
+            <div class="cast-body"><ul class="cast-list" id="castListE"></ul></div>
+          </section>
+        </div>
       </div>
+      <div class="cast-pop" id="castPop" hidden></div>
       <div class="zoom-ctl" role="group" aria-label="확대 축소"><button type="button" id="zoomOut" title="축소">−</button><b id="zoomVal">100%</b><button type="button" id="zoomIn" title="확대">＋</button><button type="button" id="zoomFit" title="전체 보기">⤢</button></div>
     </div>
     <section class="memo" id="memo" hidden>
