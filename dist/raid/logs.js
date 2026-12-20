@@ -7,7 +7,7 @@ export function makeApi(base) {
   const call = async (query, variables) => {
     const r = await fetch(`${base}/gql`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables, lang: 'ko', cv: 2 }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+    if (!r.ok || j.error) { const m = j.error || `HTTP ${r.status}`; throw new Error(/429/.test(m) ? '워크래프트 로그가 잠시 요청을 막았어요(요청이 너무 많음). 몇 분 뒤 다시 시도해 주세요.' : m); }
     if (j.errors?.length) throw new Error(j.errors[0].message || 'API error');
     return j.data;
   };
