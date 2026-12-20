@@ -151,16 +151,17 @@ export function buildTimelapse(log, newId) {
 function buildHp(log, npcs) {
   const t0 = log.fight.startTime, dur = log.fight.endTime - t0, out = [];
   for (const n of npcs.filter(n => n.boss).slice(0, 4)) {
-    const raw = log.events.filter(e => e[1] === n.id && e[4] != null && e[5] > 0).map(e => [e[0] - t0, e[4] / e[5]]);
+    const raw = log.events.filter(e => e[1] === n.id && e[4] != null && e[5] > 0).map(e => [e[0] - t0, e[4], e[5]]);
     if (raw.length < 2) continue;
+    const max = Math.max(...raw.map(r => r[2]));
     const pts = []; let j = 0;
     for (let t = 0; t <= dur; t += 500) {
       while (j < raw.length - 1 && raw[j + 1][0] <= t) j++;
-      const v = raw[j][0] <= t ? raw[j][1] : 1;
-      const p = Math.round(Math.max(0, Math.min(1, v)) * 1000);
-      if (!pts.length || pts[pts.length - 1][1] !== p) pts.push([Math.round(t / 100), p]);
+      const v = raw[j][0] <= t ? raw[j][1] : max;
+      const hp = Math.round(Math.max(0, Math.min(max, v)));
+      if (!pts.length || pts[pts.length - 1][1] !== hp) pts.push([Math.round(t / 100), hp]);
     }
-    out.push({ name: n.named && log.encName ? log.encName : n.name, pts });
+    out.push({ name: n.named && log.encName ? log.encName : n.name, max, pts });
   }
   return out.length ? out : null;
 }

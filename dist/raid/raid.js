@@ -788,6 +788,7 @@ function renderCastPanels() {
   syncCasts(true);
   renderPatterns();
 }
+const fmtHp = n => n >= 1000 ? `${(n / 1000).toFixed(2)}k` : String(Math.round(n));
 function hpData() { const h = S.board?.hp; const a = Array.isArray(h) ? h : h ? Object.values(h) : []; return a.filter(b => b && b.pts); }
 function renderHp() {
   const box = $('hpBars'); if (!box) return;
@@ -811,10 +812,12 @@ function syncHpBars(bars) {
     const pts = Array.isArray(b.pts) ? b.pts : Object.values(b.pts);
     let lo = 0, hi = pts.length - 1;
     if (t < pts[0][0]) hi = 0; else { while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m][0] <= t) lo = m; else hi = m; } if (pts[hi][0] <= t) lo = hi; }
-    const v = (t < pts[0][0] ? 1000 : pts[lo][1]) / 10;
+    const raw = t < pts[0][0] ? (b.max || 1000) : pts[lo][1];
+    const v = b.max ? raw / b.max * 100 : raw / 10;
     const el = box.querySelector(`[data-i="${i}"]`); if (!el) return;
     el.querySelector('.hp-fill').style.width = v + '%';
-    el.querySelector('.hp-pct').textContent = (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + '%';
+    const pct = (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + '%';
+    el.querySelector('.hp-pct').textContent = b.max ? `${fmtHp(raw)} / ${fmtHp(b.max)} · ${pct}` : pct;
     el.classList.toggle('low', v <= 30); el.classList.toggle('dead', v <= 0);
   });
 }
