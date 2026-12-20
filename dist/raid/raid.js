@@ -189,7 +189,7 @@ function renderBoard() {
   const bg = $('bgImage');
   if (S.board?.bg) bg.setAttribute('href', S.board.bg); else bg.removeAttribute('href');
   renderSelection(); syncTeam(); syncSize();
-  applyFrame(); renderRecBar(); renderCastPanels();
+  applyFrame(); renderRecBar(); renderCastPanels(); renderHp();
   const empty = !S.boss ? (bossesOf(S.raid).length ? '왼쪽에서 보스를 고르세요.' : (editing() ? '왼쪽의 ＋로 보스를 추가하세요.' : '공대장이 아직 작전을 그리지 않았어요.')) : '';
   $('emptyNote').textContent = empty;
 }
@@ -536,7 +536,7 @@ function recLoop(now) {
     const D = recDur();
     if (R.t >= D) { if (R.loop && D > 0) R.t %= D; else { R.t = D; R.playing = false; } }
   }
-  applyFrame(); renderRecBar(); syncCasts();
+  applyFrame(); renderRecBar(); syncCasts(); syncHp();
   if (R.on || R.playing) R.raf = requestAnimationFrame(recLoop);
 }
 function kick() { cancelAnimationFrame(R.raf); R.last = performance.now(); R.raf = requestAnimationFrame(recLoop); }
@@ -549,7 +549,7 @@ function pauseRec() { R.playing = false; cancelAnimationFrame(R.raf); renderRecB
 function resetRec() {
   cancelAnimationFrame(R.raf); R.playing = false; R.active = false; R.t = 0;
   if (S.board) renderBoard(); else applyFrame();
-  renderRecBar(); syncCasts(true);
+  renderRecBar(); syncCasts(true); syncHp();
 }
 function startRec() {
   if (!editing() || !S.boss || !S.phase) return;
@@ -664,7 +664,7 @@ async function importFight(code, fight, label) {
     const log = await logApi().fight(code, fight);
     const tl = buildTimelapse(log, () => S.store.id());
     const dur = fmtDur(tl.rec.dur);
-    await addLogPhase(`로그 ${label || log.encName || log.fight.name} ${dur}`, { items: tl.items, rec: tl.rec, tokScale: 80, src: { code, fight }, ...(tl.casts ? { casts: tl.casts } : {}) });
+    await addLogPhase(`로그 ${label || log.encName || log.fight.name} ${dur}`, { items: tl.items, rec: tl.rec, tokScale: 80, src: { code, fight }, ...(tl.casts ? { casts: tl.casts } : {}), ...(tl.hp ? { hp: tl.hp } : {}) });
     $('logDlg').close();
     toast(`${log.encName || log.fight.name} 전투(${dur}, ${tl.playerCount}명)를 가져왔어요. ▶ 재생을 눌러 보세요.`);
   } catch (e) { logStatus('가져오지 못했어요: ' + e.message, true); }
@@ -772,6 +772,32 @@ function renderCastPanels() {
   syncCasts(true);
   renderPatterns();
 }
+function hpData() { const h = S.board?.hp; const a = Array.isArray(h) ? h : h ? Object.values(h) : []; return a.filter(b => b && b.pts); }
+function renderHp() {
+  const box = $('hpBars'); if (!box) return;
+  const bars = hpData();
+  box.hidden = !bars.length;
+  const key = `${S.boss}/${S.phase}/${bars.map(b => b.name).join('|')}`;
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    box.innerHTML = bars.map((b, i) => `<div class="hp-bar" data-i="${i}"><div class="hp-fill"></div><span class="hp-name">${esc(b.name)}</span><b class="hp-pct">100%</b></div>`).join('');
+  }
+  syncHp();
+}
+function syncHp() {
+  const bars = hpData(); if (!bars.length) return;
+  const t = (R.active ? R.t : 0) / 100, box = $('hpBars');
+  bars.forEach((b, i) => {
+    const pts = Array.isArray(b.pts) ? b.pts : Object.values(b.pts);
+    let lo = 0, hi = pts.length - 1;
+    if (t < pts[0][0]) hi = 0; else { while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m][0] <= t) lo = m; else hi = m; } if (pts[hi][0] <= t) lo = hi; }
+    const v = (t < pts[0][0] ? 1000 : pts[lo][1]) / 10;
+    const el = box.querySelector(`[data-i="${i}"]`); if (!el) return;
+    el.querySelector('.hp-fill').style.width = v + '%';
+    el.querySelector('.hp-pct').textContent = (v >= 10 ? v.toFixed(0) : v.toFixed(1)) + '%';
+    el.classList.toggle('low', v <= 30); el.classList.toggle('dead', v <= 0);
+  });
+}
 function syncCasts(force) {
   if (!castData() || $('castPanels').hidden) return;
   const t = R.active ? R.t : -1;
@@ -806,7 +832,7 @@ function bindCasts() {
       const li = e.target.closest('[data-t]');
       if (li && side === 'E') flashPattern(li.querySelector('.cn')?.textContent || '');
       if (!li || !recDur()) return;
-      R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(li.dataset.t); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); syncCasts(true);
+      R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(li.dataset.t); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); syncCasts(true); syncHp();
     });
   }
   $('castWho').onchange = e => { CL.filter = e.target.value; renderCastPanels(); };
@@ -817,7 +843,7 @@ function bindRec() {
   $('recBtn').onclick = () => R.on ? stopRec() : startRec();
   $('playBtn').onclick = () => R.playing ? pauseRec() : playRec();
   $('rewBtn').onclick = () => resetRec();
-  $('recSeek').addEventListener('input', e => { if (R.on || !recDur()) return; R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(e.target.value) / 1000 * recDur(); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); syncCasts(true); });
+  $('recSeek').addEventListener('input', e => { if (R.on || !recDur()) return; R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(e.target.value) / 1000 * recDur(); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); syncCasts(true); syncHp(); });
   $('recSpeed').onchange = e => { R.speed = Number(e.target.value) || 1; };
   $('recLoop').onchange = e => { R.loop = e.target.checked; };
   $('recDel').onclick = async () => {

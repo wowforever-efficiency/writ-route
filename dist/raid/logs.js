@@ -48,7 +48,7 @@ export function makeApi(base) {
         const ev = e.reportData.report.events;
         for (const x of ev.data || []) {
           if (x.type === 'cast' && x.abilityGameID) casts.push([x.timestamp, x.sourceID, x.abilityGameID, x.targetID]);
-          if (x.x !== undefined && x.resourceActor) events.push([x.timestamp, x.resourceActor === 1 ? x.sourceID : x.targetID, x.x, x.y]);
+          if (x.x !== undefined && x.resourceActor) events.push([x.timestamp, x.resourceActor === 1 ? x.sourceID : x.targetID, x.x, x.y, x.hitPoints, x.maxHitPoints]);
         }
         start = ev.nextPageTimestamp;
       }
@@ -142,7 +142,24 @@ export function buildTimelapse(log, newId) {
   npcs.filter(n => !n.boss).slice(0, 12).forEach(n => place(n.id, { k: 'add', label: n.name.length > 10 ? n.name.slice(0, 10) : n.name }));
   const order = { tank: 0, heal: 1, melee: 2, ranged: 3 };
   [...players.values()].sort((a, b) => order[a.role] - order[b.role]).forEach(p => place(p.id, { k: 'tok', cls: p.cls, role: p.role, label: shortName(p.name), spec: p.spec }));
-  return { items, rec: { dur, tracks: rec }, casts: buildCasts(log, players, npcs), playerCount: players.size };
+  return { items, rec: { dur, tracks: rec }, casts: buildCasts(log, players, npcs), hp: buildHp(log, npcs), playerCount: players.size };
+}
+
+function buildHp(log, npcs) {
+  const t0 = log.fight.startTime, dur = log.fight.endTime - t0, out = [];
+  for (const n of npcs.filter(n => n.boss).slice(0, 4)) {
+    const raw = log.events.filter(e => e[1] === n.id && e[4] != null && e[5] > 0).map(e => [e[0] - t0, e[4] / e[5]]);
+    if (raw.length < 2) continue;
+    const pts = []; let j = 0;
+    for (let t = 0; t <= dur; t += 500) {
+      while (j < raw.length - 1 && raw[j + 1][0] <= t) j++;
+      const v = raw[j][0] <= t ? raw[j][1] : 1;
+      const p = Math.round(Math.max(0, Math.min(1, v)) * 1000);
+      if (!pts.length || pts[pts.length - 1][1] !== p) pts.push([Math.round(t / 100), p]);
+    }
+    out.push({ name: n.named && log.encName ? log.encName : n.name, pts });
+  }
+  return out.length ? out : null;
 }
 
 const SKIP_ALLY = /^(Auto Shot|Shoot|자동 사격|사격|Attack|공격|Melee|근접 공격|자동 공격|Auto Attack)$/i;
