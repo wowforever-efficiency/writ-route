@@ -189,7 +189,7 @@ function renderBoard() {
   const bg = $('bgImage');
   if (S.board?.bg) bg.setAttribute('href', S.board.bg); else bg.removeAttribute('href');
   renderSelection(); syncTeam(); syncSize();
-  applyFrame(); renderRecBar(); renderCastPanels(); renderHp();
+  applyFrame(); renderRecBar(); renderCastPanels(); renderMembers(); renderHp();
   const empty = !S.boss ? (bossesOf(S.raid).length ? '왼쪽에서 보스를 고르세요.' : (editing() ? '왼쪽의 ＋로 보스를 추가하세요.' : '공대장이 아직 작전을 그리지 않았어요.')) : '';
   $('emptyNote').textContent = empty;
 }
@@ -803,7 +803,7 @@ function renderHp() {
 function syncHp() {
   const bars = hpData();
   if (bars.length) syncHpBars(bars);
-  syncCasting(); syncPop();
+  syncCasting(); syncPop(); syncMembers();
 }
 function syncHpBars(bars) {
   const t = (R.active ? R.t : 0) / 100, box = $('hpBars');
@@ -884,16 +884,56 @@ function syncCasting() {
 }
 function syncPop() {
   const pop = $('castPop'); if (!pop || pop.hidden) return;
-  const c = castData(); if (!c || !R.active) { pop.hidden = true; return; }
+  const c = castData(); if (!c) { pop.hidden = true; return; }
   const ac = castArr(c.ac), ab = castArr(c.ab), idx = Number(pop.dataset.ac), who = ac[idx]; if (!who) { pop.hidden = true; return; }
-  const t = R.t, now = castArr(c.b).find(x => x[2] === idx && x[0] * 100 <= t && t < x[3] * 100);
+  const t = R.active ? R.t : 0, now = R.active ? castArr(c.b).find(x => x[2] === idx && x[0] * 100 <= t && t < x[3] * 100) : null;
+  document.querySelectorAll('.member-chip').forEach(ch => ch.classList.toggle('is-on', ch.dataset.ac === String(idx)));
   const recent = []; for (const x of castArr(c.a)) { if (x[0] * 100 > t) break; if (x[2] === idx) recent.push(x); }
   let col = CLASSES[who[1]]?.c || ROLES[who[2]]?.c || '#888'; if (who[1] === 'priest' || who[1] === 'rogue') col = '#8A715A';
   let nowHtml = '<div class="now none">지금 시전 중인 스킬이 없어요.</div>';
   if (now) { const r = castRowHtml(now, t, ab, ac); nowHtml = `<div class="now">⏳ <b>${esc(r.a[0])}</b> ${now[4] ? `${r.left.toFixed(1)}초 남음` : '(중단됨)'}<div class="bar"><i style="width:${(r.k * 100).toFixed(0)}%"></i></div></div>`; }
   pop.innerHTML = `<h4><span style="color:${col}">${esc(who[0])}</span><small>${fmtDur(t)} 기준</small></h4>${nowHtml}<ul>${recent.slice(-6).reverse().map(x => { const a = ab[x[1]] || ['?', '']; return `<li><span class="ct">${fmtDur(x[0] * 100)}</span>${a[1] ? `<img src="${ICON_BASE}${esc(a[1])}" alt="">` : ''}<span>${esc(a[0])}</span></li>`; }).join('') || '<li>아직 사용한 스킬이 없어요.</li>'}</ul>`;
 }
+function memberList() {
+  const c = castData(); if (!c) return [];
+  const order = { tank: 0, heal: 1, melee: 2, ranged: 3 };
+  return castArr(c.ac).map((w, i) => ({ w, i })).filter(m => m.w && m.w[2] !== 'enemy' && m.w[3] && S.board.items?.[m.w[3]]).sort((a, b) => (order[a.w[2]] ?? 9) - (order[b.w[2]] ?? 9) || a.w[0].localeCompare(b.w[0]));
+}
+function renderMembers() {
+  const panel = $('castPanelR'); if (!panel) return;
+  const list = memberList();
+  panel.hidden = !list.length;
+  const key = `${S.boss}/${S.phase}/${list.map(m => m.i).join(',')}`;
+  if (panel.dataset.key === key) return;
+  panel.dataset.key = key;
+  $('castCountR').textContent = list.length || '';
+  $('memberGrid').innerHTML = list.map(({ w, i }) => {
+    const col = CLASSES[w[1]]?.c || ROLES[w[2]]?.c || '#888';
+    const nameCol = w[1] === 'priest' || w[1] === 'rogue' ? '#8A715A' : col;
+    return `<button type="button" class="member-chip" data-ac="${i}" title="${esc(w[0])} — 누르면 시전 정보와 위치를 보여줘요"><svg viewBox="-30 -30 60 60" aria-hidden="true">${tokenBody(col, w[2] in ROLES ? w[2] : 'melee')}</svg><b style="color:${nameCol}">${esc(w[0])}</b><span class="busy" title="시전 중"></span></button>`;
+  }).join('');
+}
+function syncMembers() {
+  const grid = $('memberGrid'); if (!grid || $('castPanelR').hidden) return;
+  const busy = new Set(activeBegins(R.t, true).map(x => String(x[2])));
+  grid.querySelectorAll('.member-chip').forEach(ch => ch.classList.toggle('casting', busy.has(ch.dataset.ac)));
+}
+function focusMember(idx, anchor) {
+  const c = castData(); if (!c) return;
+  const w = castArr(c.ac)[idx], it = w && S.board.items?.[w[3]]; if (!it) return;
+  const p = (R.active && posAt(trackOf(w[3]), R.t)) || [0, it.x, it.y];
+  $('overlay').querySelectorAll('.focus-ring').forEach(n => n.remove());
+  $('overlay').insertAdjacentHTML('beforeend', `<circle class="focus-ring" cx="${Math.round(p[1])}" cy="${Math.round(p[2])}" r="${Math.round(34 * scaleOf(it))}"/>`);
+  const ring = $('overlay').querySelector('.focus-ring'); setTimeout(() => ring?.remove(), 1700);
+  const pop = $('castPop'), wr = $('boardWrap').getBoundingClientRect(), ar = anchor.getBoundingClientRect(), pr = anchor.closest('.cast-panel').getBoundingClientRect();
+  pop.dataset.ac = idx; pop.hidden = false; syncPop();
+  pop.style.left = Math.max(8, pr.left - wr.left - pop.offsetWidth - 8) + 'px';
+  pop.style.top = Math.max(8, Math.min(wr.height - pop.offsetHeight - 8, ar.top - wr.top - 10)) + 'px';
+}
 function bindCastPop() {
+  $('memberGrid').addEventListener('click', e => { const ch = e.target.closest('.member-chip'); if (ch) focusMember(Number(ch.dataset.ac), ch); });
+  $('castToggleR').onclick = () => { const p = $('castPanelR'), c = p.classList.toggle('collapsed'); try { localStorage.setItem('raid-cast-R', c ? '1' : ''); } catch {} };
+  try { if (localStorage.getItem('raid-cast-R') === '1') $('castPanelR').classList.add('collapsed'); } catch {}
   const board = $('board'), pop = $('castPop'), wrap = $('boardWrap');
   board.addEventListener('click', e => {
     if (!R.active || R.on) { pop.hidden = true; return; }

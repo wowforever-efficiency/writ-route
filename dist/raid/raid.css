@@ -388,3 +388,14 @@ body.lobby-on .app,body.lobby-on .raid-tabs,body.lobby-on .top-right{display:non
 .cast-pop li{display:flex;gap:6px;align-items:center;padding:1px 0;font-size:11px}
 .cast-pop li img{width:14px;height:14px;border-radius:3px}
 .cast-pop li .ct{color:var(--muted);min-width:30px;font-variant-numeric:tabular-nums}
+#castPanelE{flex:1 1 auto}
+.cast-panel.members{flex:0 0 auto;max-height:45%}
+.member-grid{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:6px;overflow-y:auto}
+.member-chip{display:flex;align-items:center;gap:5px;min-width:0;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:11px;text-align:left}
+.member-chip:hover,.member-chip.is-on{border-color:var(--gold);background:var(--soft)}
+.member-chip svg{width:18px;height:18px;flex:none}
+.member-chip b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.member-chip .busy{width:6px;height:6px;border-radius:50%;background:#8e6bd8;flex:none;visibility:hidden}
+.member-chip.casting .busy{visibility:visible}
+.focus-ring{fill:none;stroke:var(--gold);stroke-width:6;pointer-events:none;animation:focusring 1.6s ease-out forwards}
+@keyframes focusring{0%{opacity:1;stroke-width:8}100%{opacity:0;stroke-width:2}}
