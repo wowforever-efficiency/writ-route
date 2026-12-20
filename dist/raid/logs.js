@@ -155,7 +155,7 @@ function buildHp(log, npcs) {
     if (raw.length < 2) continue;
     const max = Math.max(...raw.map(r => r[2]));
     const pts = []; let j = 0;
-    for (let t = 0; t <= dur; t += 500) {
+    for (let t = 0; t <= dur; t += 100) {
       while (j < raw.length - 1 && raw[j + 1][0] <= t) j++;
       const v = raw[j][0] <= t ? raw[j][1] : max;
       const hp = Math.round(Math.max(0, Math.min(max, v)));

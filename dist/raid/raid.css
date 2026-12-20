@@ -352,7 +352,7 @@ body.lobby-on .app,body.lobby-on .raid-tabs,body.lobby-on .top-right{display:non
 .patterns .hint{margin:0}
 .hp-bars{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:min(440px,46%);display:flex;flex-direction:column;gap:4px;z-index:3;pointer-events:none}
 .hp-bar{position:relative;height:22px;border-radius:6px;background:#3B2A1C;border:1px solid #1d140c;box-shadow:0 2px 6px #3B2A1C40;overflow:hidden}
-.hp-fill{position:absolute;inset:0 auto 0 0;width:100%;background:linear-gradient(#e2584a,#a52a1f);transition:width .25s linear}
+.hp-fill{position:absolute;inset:0 auto 0 0;width:100%;background:linear-gradient(#e2584a,#a52a1f);transition:width .1s linear}
 .hp-bar.low .hp-fill{background:linear-gradient(#f08a24,#c45a10)}
 .hp-bar.dead .hp-fill{width:0!important}
 .hp-name,.hp-pct{position:absolute;top:50%;transform:translateY(-50%);font-size:12px;color:#fff;text-shadow:0 1px 2px #000}
