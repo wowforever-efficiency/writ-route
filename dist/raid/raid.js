@@ -814,7 +814,7 @@ function syncHp() {
     el.classList.toggle('low', v <= 30); el.classList.toggle('dead', v <= 0);
   });
 }
-function syncCasts(force) {
+function syncCasts(force, jump) {
   if (!castData() || $('castPanels').hidden) return;
   const t = R.active ? R.t : -1;
   for (const side of ['e', 'a']) {
@@ -833,7 +833,8 @@ function syncCasts(force) {
     else if (lo > prev) { for (let i = Math.max(0, prev + 1); i <= lo; i++) kids[i].className = 'past'; }
     else { for (let i = lo + 1; i <= prev; i++) kids[i].className = ''; }
     for (const i of nowList) kids[i].className = 'past now';
-    if (lo >= 0 && R.playing && !list.matches(':hover') && !list.closest('.cast-panel').classList.contains('collapsed')) {
+    const jumpHere = jump && jump !== side;
+    if (lo >= 0 && (jumpHere || (R.playing && !list.matches(':hover'))) && !list.closest('.cast-panel').classList.contains('collapsed')) {
       const el = kids[lo]; const top = el.offsetTop - list.clientHeight * 0.6;
       if (Math.abs(list.scrollTop - top) > 4) list.scrollTop = top;
     }
@@ -849,7 +850,7 @@ function bindCasts() {
       if (li && side === 'E') flashPattern(li.querySelector('.cn')?.textContent || '');
       if (li?.querySelector('.cast-hits')) li.setAttribute('aria-expanded', li.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
       if (!li || !recDur()) return;
-      R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(li.dataset.t); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); syncCasts(true); syncHp();
+      R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(li.dataset.t); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); syncCasts(true, side.toLowerCase()); syncHp();
     });
   }
   $('castWho').onchange = e => { CL.filter = e.target.value; renderCastPanels(); };
@@ -860,7 +861,7 @@ function bindRec() {
   $('recBtn').onclick = () => R.on ? stopRec() : startRec();
   $('playBtn').onclick = () => R.playing ? pauseRec() : playRec();
   $('rewBtn').onclick = () => resetRec();
-  $('recSeek').addEventListener('input', e => { if (R.on || !recDur()) return; R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(e.target.value) / 1000 * recDur(); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); syncCasts(true); syncHp(); });
+  $('recSeek').addEventListener('input', e => { if (R.on || !recDur()) return; R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(e.target.value) / 1000 * recDur(); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); syncCasts(true, 'seek'); syncHp(); });
   $('recSpeed').onchange = e => { R.speed = Number(e.target.value) || 1; };
   $('recLoop').onchange = e => { R.loop = e.target.checked; };
   $('recDel').onclick = async () => {

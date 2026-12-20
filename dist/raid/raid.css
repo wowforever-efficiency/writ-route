@@ -304,7 +304,7 @@ body.lobby-on .app,body.lobby-on .raid-tabs,body.lobby-on .top-right{display:non
 .log-warn b{display:block;font-size:13px;color:#9E2F24}
 .log-warn p{margin:2px 0 0;font-size:12px;line-height:1.5}
 .cast-panels{position:absolute;inset:8px 8px 52px;pointer-events:none;z-index:2}
-.cast-panel{position:absolute;top:0;width:230px;max-height:100%;display:flex;flex-direction:column;background:#FFFAF4ee;border:1px solid var(--line);border-radius:9px;box-shadow:0 2px 8px #3B2A1C1c;pointer-events:auto;overflow:hidden}
+.cast-panel{position:absolute;top:0;width:260px;max-height:100%;display:flex;flex-direction:column;background:#FFFAF4ee;border:1px solid var(--line);border-radius:9px;box-shadow:0 2px 8px #3B2A1C1c;pointer-events:auto;overflow:hidden}
 .cast-panel.left{left:0}.cast-panel.right{right:0}
 .cast-head{display:flex;align-items:center;gap:6px;background:none;border:0;padding:7px 10px;font-size:12px;text-align:left;border-bottom:1px solid var(--line)}
 .cast-head b{flex:1}
