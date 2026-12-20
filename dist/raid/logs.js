@@ -41,18 +41,20 @@ export function makeApi(base) {
       const f = rep.fights[0];
       let encName = null;
       try { const en = await call('query($e:Int!){ worldData{ encounter(id:$e){ name zone{ encounters{ id name } } } } }', { e: f.encounterID }); const ec = en.worldData.encounter; encName = ec?.zone?.encounters?.find(x => x.id === f.encounterID)?.name || ec?.name || null; } catch {}
-      const events = [], casts = [];
+      const events = [], casts = [], hits = [];
+      const playerIds = new Set(rep.masterData.actors.filter(a => a.type === 'Player').map(a => a.id)), petIds = new Set(rep.masterData.actors.filter(a => a.type === 'Pet').map(a => a.id));
       let start = f.startTime;
       for (let i = 0; i < 40 && start != null && start < f.endTime; i++) {
         const e = await call('query($c:String!,$f:[Int],$s:Float,$e:Float){ reportData{ report(code:$c){ events(fightIDs:$f, startTime:$s, endTime:$e, includeResources:true, limit:10000){ data nextPageTimestamp } } } }', { c: code, f: [fightId], s: start, e: f.endTime });
         const ev = e.reportData.report.events;
         for (const x of ev.data || []) {
           if (x.type === 'cast' && x.abilityGameID) casts.push([x.timestamp, x.sourceID, x.abilityGameID, x.targetID]);
+          else if ((x.type === 'damage' || x.type === 'applydebuff') && x.abilityGameID && playerIds.has(x.targetID) && !playerIds.has(x.sourceID) && !petIds.has(x.sourceID)) hits.push([x.timestamp, x.sourceID, x.abilityGameID, x.targetID, x.type === 'damage' ? (x.amount || 0) + (x.absorbed || 0) : 0]);
           if (x.x !== undefined && x.resourceActor) events.push([x.timestamp, x.resourceActor === 1 ? x.sourceID : x.targetID, x.x, x.y, x.hitPoints, x.maxHitPoints]);
         }
         start = ev.nextPageTimestamp;
       }
-      return { title: rep.title, encName, fight: f, actors: rep.masterData.actors, abilities: rep.masterData.abilities || [], casts, details: rep.playerDetails?.data?.playerDetails || rep.playerDetails?.playerDetails || {}, events };
+      return { title: rep.title, encName, fight: f, actors: rep.masterData.actors, abilities: rep.masterData.abilities || [], casts, hits, details: rep.playerDetails?.data?.playerDetails || rep.playerDetails?.playerDetails || {}, events };
     },
   };
 }
@@ -131,18 +133,18 @@ export function buildTimelapse(log, newId) {
   const all = []; for (const a of tracks.values()) for (const p of a) all.push(p);
   if (!all.length) throw new Error('이 전투에는 위치 기록이 없어요. 고급 전투 기록이 켜진 로그만 가져올 수 있어요.');
   const fr = frameOf(all), dur = log.fight.endTime - log.fight.startTime;
-  const items = {}, rec = {}; let z = Date.now();
+  const items = {}, rec = {}, itemOf = new Map(); let z = Date.now();
   const place = (aid, item) => {
     const tr = tracks.get(aid); if (!tr?.length) return;
     const r = resample(tr, dur, fr); if (!r.length) return;
-    const id = newId(); items[id] = { ...item, x: r[0][1], y: r[0][2], z: z++ };
+    const id = newId(); items[id] = { ...item, x: r[0][1], y: r[0][2], z: z++ }; itemOf.set(aid, id);
     if (r.length > 1) rec[id] = r;
   };
   npcs.filter(n => n.boss).forEach(n => place(n.id, { k: 'boss', label: n.named && log.encName ? log.encName : n.name }));
   npcs.filter(n => !n.boss).slice(0, 12).forEach(n => place(n.id, { k: 'add', label: n.name.length > 10 ? n.name.slice(0, 10) : n.name }));
   const order = { tank: 0, heal: 1, melee: 2, ranged: 3 };
   [...players.values()].sort((a, b) => order[a.role] - order[b.role]).forEach(p => place(p.id, { k: 'tok', cls: p.cls, role: p.role, label: shortName(p.name), spec: p.spec }));
-  return { items, rec: { dur, tracks: rec }, casts: buildCasts(log, players, npcs), hp: buildHp(log, npcs), playerCount: players.size };
+  return { items, rec: { dur, tracks: rec }, casts: buildCasts(log, players, npcs, itemOf), hp: buildHp(log, npcs), playerCount: players.size };
 }
 
 function buildHp(log, npcs) {
@@ -164,30 +166,52 @@ function buildHp(log, npcs) {
 
 const SKIP_ALLY = /^(Auto Shot|Shoot|자동 사격|사격|Attack|공격|Melee|근접 공격|자동 공격|Auto Attack)$/i;
 const SKIP_ENEMY = /^(Melee|근접 공격|자동 공격|Auto Attack|Attack|공격)$/i;
-function buildCasts(log, players, npcs) {
-  if (!log.casts?.length) return null;
+function buildCasts(log, players, npcs, itemOf = new Map()) {
+  if (!log.casts?.length && !log.hits?.length) return null;
   const abil = new Map((log.abilities || []).map(a => [a.gameID, a]));
   const actorsById = new Map(log.actors.map(a => [a.id, a]));
   const enemyIds = new Set([...(log.fight.enemyNPCs || []).map(n => n.id), ...npcs.map(n => n.id)]);
   const ab = [], abIdx = new Map(), ac = [], acIdx = new Map();
   const abOf = id => { if (!abIdx.has(id)) { const a = abil.get(id); abIdx.set(id, ab.length); ab.push([a?.name || `#${id}`, a?.icon || '']); } return abIdx.get(id); };
   const acOf = (id, info) => { if (!acIdx.has(id)) { acIdx.set(id, ac.length); ac.push(info); } return acIdx.get(id); };
+  const allyOf = id => { const p = players.get(id); return acOf(id, [p.name.split(/\s+/)[0], p.cls || '', p.role, itemOf.get(id) || '']); };
+  const enemyOf = id => { const n = actorsById.get(id); return acOf(id, [n?.name === log.fight.name && log.encName ? log.encName : (n?.name || '적'), '', 'enemy']); };
   const t0 = log.fight.startTime, e = [], a = [];
-  for (const [ts, src, abId] of log.casts) {
+  for (const [ts, src, abId] of log.casts || []) {
     const t = Math.round((ts - t0) / 100); if (t < 0) continue;
     const name = abil.get(abId)?.name || '';
     if (players.has(src)) {
       if (SKIP_ALLY.test(name)) continue;
-      const p = players.get(src);
-      a.push([t, abOf(abId), acOf(src, [p.name.split(/\s+/)[0], p.cls || '', p.role])]);
+      a.push([t, abOf(abId), allyOf(src)]);
     } else if (enemyIds.has(src)) {
       if (SKIP_ENEMY.test(name)) continue;
-      const n = actorsById.get(src);
-      e.push([t, abOf(abId), acOf(src, [n?.name === log.fight.name && log.encName ? log.encName : (n?.name || '적'), '', 'enemy'])]);
+      e.push({ ts, src, abId, hits: new Map() });
     }
   }
-  const dedupe = arr => arr.filter((x, i) => !(i && arr[i - 1][0] === x[0] && arr[i - 1][1] === x[1] && arr[i - 1][2] === x[2]));
-  return { ab, ac, e: dedupe(e).slice(0, 3000), a: dedupe(a).slice(0, 6000) };
+  const bySkill = new Map();
+  for (const c of e) { const k = `${c.src}:${c.abId}`; if (!bySkill.has(k)) bySkill.set(k, []); bySkill.get(k).push(c); }
+  const loose = new Map();
+  for (const [ts, src, abId, tgt, amt] of log.hits || []) {
+    if (!players.has(tgt) || ts < t0) continue;
+    if (SKIP_ENEMY.test(abil.get(abId)?.name || '')) continue;
+    const list = bySkill.get(`${src}:${abId}`);
+    let owner = null;
+    if (list) { for (let i = list.length - 1; i >= 0; i--) if (list[i].ts <= ts) { if (ts - list[i].ts <= 6000) owner = list[i]; break; } }
+    if (!owner) {
+      const k = `${src}:${abId}`, g = loose.get(k);
+      if (g && ts - g.last <= 1500) owner = g; else { owner = { ts, src, abId, hits: new Map(), last: ts, loose: true }; loose.set(k, owner); e.push(owner); }
+      owner.last = ts;
+    }
+    owner.hits.set(tgt, (owner.hits.get(tgt) || 0) + amt);
+  }
+  e.sort((p, q) => p.ts - q.ts);
+  const enemy = e.filter(c => c.ts >= t0 && (enemyIds.has(c.src) || c.loose)).map(c => {
+    const row = [Math.round((c.ts - t0) / 100), abOf(c.abId), enemyOf(c.src)];
+    if (c.hits.size) row.push([...c.hits].sort((p, q) => q[1] - p[1]).slice(0, 40).map(([id, amt]) => [allyOf(id), Math.round(amt)]));
+    return row;
+  });
+  const dedupe = arr => arr.filter((x, i) => !(i && arr[i - 1][0] === x[0] && arr[i - 1][1] === x[1] && arr[i - 1][2] === x[2] && !x[3] && !arr[i - 1][3]));
+  return { ab, ac, e: dedupe(enemy).slice(0, 3000), a: dedupe(a).slice(0, 6000) };
 }
 
 export function buildRecommend(logs, opts = {}) {

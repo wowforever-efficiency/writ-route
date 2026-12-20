@@ -357,3 +357,10 @@ body.lobby-on .app,body.lobby-on .raid-tabs,body.lobby-on .top-right{display:non
 .hp-name,.hp-pct{position:absolute;top:50%;transform:translateY(-50%);font-size:12px;color:#fff;text-shadow:0 1px 2px #000}
 .hp-name{left:8px;font-weight:700;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hp-pct{right:8px;font-variant-numeric:tabular-nums}
+.cast-list li{flex-wrap:wrap}
+.cast-list .ch{font-size:10px;color:var(--red);font-weight:700;flex:none}
+.cast-hits{display:none;flex-basis:100%;flex-wrap:wrap;gap:3px 8px;padding:3px 0 4px 35px;font-size:10px;color:var(--muted);font-weight:400}
+.cast-list li[aria-expanded=true] .cast-hits{display:flex}
+.cast-hits .hit{display:inline-flex;gap:3px;white-space:nowrap}
+.cast-hits b{font-weight:700}
+.hit-ring{fill:none;stroke:#e2392c;stroke-width:5;pointer-events:none}

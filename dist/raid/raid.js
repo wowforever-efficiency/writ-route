@@ -512,6 +512,19 @@ function applyFrame() {
     const el = $('items').querySelector(`[data-id="${id}"]`);
     if (el) el.setAttribute('transform', `translate(${Math.round(p[1])},${Math.round(p[2])}) scale(${scaleOf(it)})`);
   }
+  const cd = castData();
+  if (cd && R.active) {
+    const ac = castArr(cd.ac), rings = new Map();
+    for (const x of castArr(cd.e)) {
+      const dt = t - x[0] * 100; if (dt < 0) break; if (dt > 1800) continue;
+      for (const h of castArr(x[3])) { const iid = ac[h[0]]?.[3]; if (iid) rings.set(iid, Math.max(rings.get(iid) || 0, 1 - dt / 1800)); }
+    }
+    for (const [iid, k] of rings) {
+      const it = S.board.items?.[iid]; if (!it) continue;
+      const p = posAt(trackOf(iid), t) || [0, it.x, it.y];
+      tr += `<circle class="hit-ring" cx="${Math.round(p[1])}" cy="${Math.round(p[2])}" r="${Math.round(30 * scaleOf(it) + (1 - k) * 18)}" style="opacity:${k.toFixed(2)}"/>`;
+    }
+  }
   trails.innerHTML = tr;
 }
 function renderRecBar() {
@@ -745,6 +758,7 @@ function bindLogs() {
 const CL = { key: null, rows: { e: [], a: [] }, idx: { e: -1, a: -1 }, now: { e: [], a: [] }, filter: '' };
 const castArr = v => Array.isArray(v) ? v : v ? Object.values(v) : [];
 function castData() { const c = S.board?.casts; return c && (castArr(c.e).length || castArr(c.a).length) ? c : null; }
+const fmtDmg = n => n >= 10000 ? `${(n / 10000).toFixed(1)}만` : n >= 1000 ? `${(n / 1000).toFixed(1)}천` : String(n);
 const ICON_BASE = 'https://assets.rpglogs.com/img/warcraft/abilities/';
 function renderCastPanels() {
   const c = castData(), wrap = $('castPanels');
@@ -759,7 +773,9 @@ function renderCastPanels() {
     const a = ab[x[1]] || ['?', ''], who = ac[x[2]] || ['?', '', ''];
     let col = side === 'a' ? (CLASSES[who[1]]?.c || ROLES[who[2]]?.c || '#888') : '#B7463A';
     if (who[1] === 'priest' || who[1] === 'rogue') col = '#8A715A';
-    return `<li data-t="${x[0] * 100}" title="${esc(fmtDur(x[0] * 100))} ${esc(who[0])} — ${esc(a[0])}"><span class="ct">${fmtDur(x[0] * 100)}</span>${a[1] ? `<img src="${ICON_BASE}${esc(a[1])}" alt="" loading="lazy">` : '<i></i>'}<span class="cn">${esc(a[0])}</span><span class="cw" style="color:${col}">${esc(who[0])}</span></li>`;
+    const hits = side === 'e' ? castArr(x[3]) : [];
+    const hitHtml = hits.length ? `<span class="ch" title="맞은 공대원 ${hits.length}명">🎯${hits.length}</span><div class="cast-hits">${hits.map(h => { const w = ac[h[0]] || ['?', '', '']; let hc = CLASSES[w[1]]?.c || ROLES[w[2]]?.c || '#888'; if (w[1] === 'priest' || w[1] === 'rogue') hc = '#8A715A'; return `<span class="hit"><b style="color:${hc}">${esc(w[0])}</b>${h[1] ? fmtDmg(h[1]) : '디버프'}</span>`; }).join('')}</div>` : '';
+    return `<li data-t="${x[0] * 100}" title="${esc(fmtDur(x[0] * 100))} ${esc(who[0])} — ${esc(a[0])}${hits.length ? ` (맞은 사람 ${hits.length}명, 누르면 펼쳐져요)` : ''}"><span class="ct">${fmtDur(x[0] * 100)}</span>${a[1] ? `<img src="${ICON_BASE}${esc(a[1])}" alt="" loading="lazy">` : '<i></i>'}<span class="cn">${esc(a[0])}</span><span class="cw" style="color:${col}">${esc(who[0])}</span>${hitHtml}</li>`;
   };
   const allies = castArr(c.a).filter(x => !CL.filter || String(x[2]) === CL.filter);
   CL.rows.e = castArr(c.e); CL.rows.a = allies;
@@ -831,6 +847,7 @@ function bindCasts() {
     $(`castList${side}`).addEventListener('click', e => {
       const li = e.target.closest('[data-t]');
       if (li && side === 'E') flashPattern(li.querySelector('.cn')?.textContent || '');
+      if (li?.querySelector('.cast-hits')) li.setAttribute('aria-expanded', li.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
       if (!li || !recDur()) return;
       R.playing = false; cancelAnimationFrame(R.raf); R.active = true; R.t = Number(li.dataset.t); S.sel = null; renderSelection(); applyFrame(); renderRecBar(); syncCasts(true); syncHp();
     });
