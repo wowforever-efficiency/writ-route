@@ -188,15 +188,14 @@ function buildCasts(log, players, npcs, itemOf = new Map()) {
       e.push({ ts, src, abId, hits: new Map() });
     }
   }
-  const bySkill = new Map();
-  for (const c of e) { const k = `${c.src}:${c.abId}`; if (!bySkill.has(k)) bySkill.set(k, []); bySkill.get(k).push(c); }
+  const bySkill = new Map(), byAb = new Map();
+  for (const c of e) { const k = `${c.src}:${c.abId}`; if (!bySkill.has(k)) bySkill.set(k, []); bySkill.get(k).push(c); if (!byAb.has(c.abId)) byAb.set(c.abId, []); byAb.get(c.abId).push(c); }
   const loose = new Map();
   for (const [ts, src, abId, tgt, amt] of log.hits || []) {
     if (!players.has(tgt) || ts < t0) continue;
     if (SKIP_ENEMY.test(abil.get(abId)?.name || '')) continue;
-    const list = bySkill.get(`${src}:${abId}`);
-    let owner = null;
-    if (list) { for (let i = list.length - 1; i >= 0; i--) if (list[i].ts <= ts) { if (ts - list[i].ts <= 6000) owner = list[i]; break; } }
+    const near = list => { if (!list) return null; for (let i = list.length - 1; i >= 0; i--) if (list[i].ts <= ts) return ts - list[i].ts <= 6000 ? list[i] : null; return null; };
+    let owner = near(bySkill.get(`${src}:${abId}`)) || near(byAb.get(abId));
     if (!owner) {
       const k = `${src}:${abId}`, g = loose.get(k);
       if (g && ts - g.last <= 1500) owner = g; else { owner = { ts, src, abId, hits: new Map(), last: ts, loose: true }; loose.set(k, owner); e.push(owner); }
