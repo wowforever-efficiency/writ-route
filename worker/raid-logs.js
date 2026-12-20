@@ -17,14 +17,27 @@ const json = (req, body, status = 200, extra = {}) => new Response(JSON.stringif
 
 async function getToken(env) {
   if (token && Date.now() < tokenExp - 60000) return token;
-  const r = await fetch(`${TOKEN_HOST}/oauth/token`, {
-    method: 'POST',
-    headers: { Authorization: 'Basic ' + btoa(`${env.WCL_ID}:${env.WCL_SECRET}`), 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: 'grant_type=client_credentials',
-  });
+  const cache = caches.default, key = new Request('https://cache.raid-logs/token-v1');
+  const hit = await cache.match(key);
+  if (hit) {
+    const j = await hit.json();
+    if (j.exp > Date.now() + 60000) { token = j.token; tokenExp = j.exp; return token; }
+  }
+  let r;
+  for (let i = 0; i < 3; i++) {
+    r = await fetch(`${TOKEN_HOST}/oauth/token`, {
+      method: 'POST',
+      headers: { Authorization: 'Basic ' + btoa(`${env.WCL_ID}:${env.WCL_SECRET}`), 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'grant_type=client_credentials',
+    });
+    if (r.status !== 429) break;
+    await new Promise(res => setTimeout(res, 1500 * (i + 1)));
+  }
   if (!r.ok) throw new Error(`token ${r.status}`);
   const j = await r.json();
   token = j.access_token; tokenExp = Date.now() + (j.expires_in || 3600) * 1000;
+  const ttl = Math.max(60, Math.floor((tokenExp - Date.now()) / 1000) - 120);
+  await cache.put(key, new Response(JSON.stringify({ token, exp: tokenExp }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${ttl}` } }));
   return token;
 }
 
